@@ -1,0 +1,47 @@
+@import "tailwindcss";
+
+:root{--ink:#172033;--muted:#697386;--line:#e8ebf1;--purple:#6757e8;--purple-dark:#5141d1;--bg:#fbfcff}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Arial,Helvetica,sans-serif}
+a{color:inherit;text-decoration:none}
+.topbar{height:78px;max-width:1160px;margin:auto;padding:0 28px;display:flex;align-items:center;justify-content:space-between}
+.brand{font-size:23px;font-weight:800;letter-spacing:-1px;display:inline-flex;align-items:center;gap:8px}
+.brand-mark{width:31px;height:31px;border-radius:10px;background:var(--purple);color:white;display:grid;place-items:center;font-size:18px}
+.brand-dot{color:var(--purple);margin-left:-8px}
+nav{display:flex;align-items:center;gap:30px;color:#596276;font-size:14px}
+.nav-cta{display:flex;align-items:center;gap:8px;background:#f0efff;color:var(--purple-dark);padding:11px 15px;border-radius:10px;font-weight:700}
+.hero{max-width:900px;margin:76px auto 112px;padding:0 24px;text-align:center}
+.eyebrow,.section-kicker{font-size:11px;letter-spacing:1.8px;font-weight:800;color:var(--purple)}
+.eyebrow{display:inline-flex;align-items:center;gap:9px;padding:9px 13px;border:1px solid #e7e3ff;border-radius:30px;background:#f6f4ff}
+.pulse{width:7px;height:7px;border-radius:50%;background:#6b5ce7;box-shadow:0 0 0 4px #e8e4ff}
+h1{font-size:clamp(48px,8vw,82px);line-height:1.04;letter-spacing:-5px;margin:27px 0 20px;font-weight:850}
+h1 span{color:var(--purple)}
+.hero-copy{max-width:620px;margin:0 auto;color:var(--muted);font-size:17px;line-height:1.75}
+.url-box{margin:37px auto 0;max-width:720px;min-height:74px;padding:9px 10px 9px 20px;background:white;border:1px solid #e5e7ef;border-radius:17px;box-shadow:0 15px 45px #27345a0d;display:flex;align-items:center;gap:13px}
+.input-icon{color:#8992a5;flex-shrink:0}
+.url-box input{min-width:0;flex:1;border:0;outline:0;font-size:15px;color:var(--ink)}
+.url-box input::placeholder{color:#a0a7b5}
+.url-box button{border:0;border-radius:11px;background:var(--purple);color:white;font-size:14px;font-weight:700;padding:15px 19px;display:flex;align-items:center;gap:10px;cursor:pointer}
+.url-box button:hover{background:var(--purple-dark)}
+.notice{color:var(--purple-dark);font-size:13px;margin:13px 0 0}
+.trust-note{display:flex;justify-content:center;align-items:center;gap:7px;color:#818a9b;font-size:12px;margin-top:19px}
+.tools-section{max-width:1100px;margin:0 auto;padding:0 26px 95px}
+.section-heading{display:flex;justify-content:space-between;align-items:end;margin-bottom:25px}
+.section-heading h2,.how-section h2{font-size:30px;letter-spacing:-1px;margin:9px 0 0}
+.coming-soon{font-size:10px;letter-spacing:1px;font-weight:800;color:#858da0;border:1px solid var(--line);padding:9px 11px;border-radius:8px}
+.tool-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:17px}
+.tool-card{padding:25px;border:1px solid var(--line);border-radius:16px;background:white;transition:transform .2s,box-shadow .2s}
+.tool-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px #27345a0b}
+.tool-icon{width:43px;height:43px;border-radius:12px;background:#f0efff;color:var(--purple);display:grid;place-items:center}
+.tool-card h3{font-size:17px;margin:20px 0 8px}
+.tool-card p{font-size:13px;line-height:1.65;color:var(--muted);min-height:43px;margin:0}
+.tool-link{display:flex;align-items:center;gap:7px;color:var(--purple);font-size:12px;font-weight:800;margin-top:22px}
+.how-section{max-width:1048px;margin:0 auto 85px;padding:30px;display:flex;align-items:flex-start;gap:22px;background:#f3f2ff;border:1px solid #e8e5ff;border-radius:18px}
+.how-icon{width:44px;height:44px;flex-shrink:0;border-radius:13px;background:white;color:var(--purple);display:grid;place-items:center}
+.how-section h2{margin:8px 0}
+.how-section p{max-width:720px;color:var(--muted);font-size:14px;line-height:1.75;margin:0}
+footer{max-width:1160px;margin:auto;padding:27px 28px 35px;border-top:1px solid var(--line);display:flex;align-items:center;gap:23px;color:#7b8495;font-size:12px}
+.footer-brand{font-size:18px;color:var(--ink);margin-right:auto}
+.footer-brand .brand-mark{width:26px;height:26px;font-size:15px}
+@media(max-width:700px){.topbar{height:68px;padding:0 18px}nav{gap:13px}nav>a:not(.nav-cta){display:none}.nav-cta{font-size:12px;padding:9px 11px}.hero{margin:55px auto 78px}h1{letter-spacing:-3px}.hero-copy{font-size:15px}.url-box{flex-wrap:wrap;padding:12px}.url-box input{font-size:13px}.url-box button{width:100%;justify-content:center}.tools-section{padding:0 18px 65px}.section-heading{align-items:start;gap:12px;flex-direction:column}.section-heading h2,.how-section h2{font-size:25px}.tool-grid{grid-template-columns:1fr}.tool-card p{min-height:0}.how-section{margin:0 18px 60px;padding:22px;gap:14px}footer{padding:24px 18px;flex-wrap:wrap;gap:15px}.copyright{width:100%}}
