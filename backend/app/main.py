@@ -1,27 +1,36 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+
+from app.routes import router as api_router
 
 app = FastAPI(
     title="Fetchly API",
     description="API foundation for Fetchly's permitted media utilities.",
-    version="0.1.0",
+    version="0.2.0",
 )
+
+origins = os.getenv("FRONTEND_ORIGINS", "http://localhost:3000")
+allowed_origins = [origin.strip() for origin in origins.split(",") if origin.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
-    allow_credentials=True,
+    allow_origins=allowed_origins,
+    allow_credentials=False,
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type"],
 )
 
+app.include_router(api_router, prefix="/api/v1")
 
-@app.get("/health")
+
+@app.get("/health", tags=["system"])
 async def health():
     return {"status": "ok", "service": "fetchly-api"}
 
 
-@app.get("/")
+@app.get("/", tags=["system"])
 async def root():
     return {
         "name": "Fetchly API",
