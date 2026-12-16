@@ -1,5 +1,9 @@
 from io import BytesIO
-from urllib.parse import urlsplit
+from urllib.parse import urlencode, urlsplit
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+
+from starlette.concurrency import run_in_threadpool
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import Response
@@ -112,6 +116,80 @@ async def inspect_link(payload: InspectRequest):
             "is not enabled yet, so no download is available for this link at the moment."
         ),
     }
+
+
+def fetch_instagram_oembed(post_url: str) -> dict:
+    """Fetch Meta's official oEmbed response for front-end embedding only."""
+    endpoint = "https://graph.facebook.com/v27.0/instagram_oembed"
+    query = urlencode({"url": post_url, "omitscript": "false", "maxwidth": "500"})
+    request = Request(
+        f"{endpoint}?{query}",
+        headers={"User-Agent": "Fetchly/0.3 (+https://www.fetchly.in)"},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=12) as response:
+            import json
+            data = json.loads(response.read(512_000).decode("utf-8"))
+    except HTTPError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail="Instagram could not provide an embed for this link. It may be private, unavailable, or have embeds disabled.",
+        ) from exc
+    except (URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(
+            status_code=502,
+            detail="Instagram preview is temporarily unavailable. Please try again later.",
+        ) from exc
+
+    if not isinstance(data, dict) or not isinstance(data.get("html"), str):
+        raise HTTPException(
+            status_code=422,
+            detail="Instagram did not return an embeddable preview for this link.",
+        )
+
+    # Meta oEmbed data is returned only to render the official front-end embed.
+    return {
+        "provider_name": data.get("provider_name", "Instagram"),
+        "type": data.get("type", "rich"),
+        "width": data.get("width"),
+        "html": data["html"],
+        "preview_available": True,
+        "download_available": False,
+        "message": "Official Instagram preview loaded. This is an embed, not a downloadable media file.",
+    }
+
+
+@router.post("/instagram/preview", summary="Load an official Instagram post or Reel embed")
+async def instagram_preview(payload: InspectRequest):
+    raw_url = payload.url.strip()
+    try:
+        parsed = urlsplit(raw_url)
+        hostname = parsed.hostname
+        _ = parsed.port
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Please provide a valid Instagram URL.")
+
+    if (
+        parsed.scheme not in {"http", "https"}
+        or not hostname
+        or platform_for(hostname) != "Instagram"
+        or parsed.username
+        or parsed.password
+    ):
+        raise HTTPException(status_code=422, detail="Please provide a valid Instagram post or Reel URL.")
+
+    content_type = instagram_content_type(parsed.path)
+    if content_type not in {"post", "reel", "igtv_video"}:
+        raise HTTPException(
+            status_code=422,
+            detail="Official previews are currently supported for Instagram posts and Reels, not profiles or Stories.",
+        )
+
+    # Normalize the host and discard tracking/query parameters before sending to Meta.
+    slug = parsed.path.rstrip("/")
+    canonical_url = f"https://www.instagram.com{slug}/"
+    return await run_in_threadpool(fetch_instagram_oembed, canonical_url)
 
 
 @router.post(
