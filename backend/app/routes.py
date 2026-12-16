@@ -38,6 +38,30 @@ def platform_for(hostname: str) -> str | None:
     return None
 
 
+def instagram_content_type(path: str) -> str:
+    """Classify common Instagram URL paths without fetching or scraping content."""
+    parts = [part for part in path.split("/") if part]
+    if not parts:
+        return "profile"
+    first = parts[0].lower()
+    if first in {"reel", "reels"}:
+        return "reel"
+    if first == "p":
+        return "post"
+    if first == "tv":
+        return "igtv_video"
+    if first == "stories":
+        if len(parts) > 1 and parts[1].lower() == "highlights":
+            return "highlight"
+        return "story"
+    if first in {"explore", "accounts", "direct"}:
+        return "other"
+    # A single non-reserved path segment is commonly a profile username.
+    if len(parts) == 1:
+        return "profile"
+    return "other"
+
+
 @router.post("/inspect", summary="Validate and identify a supported public media URL")
 async def inspect_link(payload: InspectRequest):
     raw_url = payload.url.strip()
@@ -65,18 +89,27 @@ async def inspect_link(payload: InspectRequest):
             "valid": True,
             "supported_platform": False,
             "platform": None,
+            "content_type": "unknown",
+            "download_available": False,
             "status": "platform_not_supported",
             "message": "This platform is not supported yet.",
         }
 
+    content_type = (
+        instagram_content_type(parsed.path)
+        if platform == "Instagram"
+        else "unknown"
+    )
     return {
         "valid": True,
         "supported_platform": True,
         "platform": platform,
+        "content_type": content_type,
+        "download_available": False,
         "status": "integration_not_enabled",
         "message": (
-            "This link was identified. Media processing is not enabled yet; "
-            "only public or user-authorized content may be supported in a future release."
+            "The link and content type were identified. A permitted media integration "
+            "is not enabled yet, so no download is available for this link at the moment."
         ),
     }
 
