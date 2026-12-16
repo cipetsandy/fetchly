@@ -103,16 +103,18 @@ async def inspect_link(payload: InspectRequest):
         }
 
     content_type = instagram_content_type(parsed.path) if platform == "Instagram" else "unknown"
+    reel_download_supported = platform == "Instagram" and content_type == "reel"
     return {
         "valid": True,
         "supported_platform": True,
         "platform": platform,
         "content_type": content_type,
-        "download_available": False,
-        "status": "integration_not_enabled",
+        "download_available": reel_download_supported,
+        "status": "download_enabled" if reel_download_supported else "integration_not_enabled",
         "message": (
-            "The link and content type were identified. A permitted media integration "
-            "is not enabled yet, so no download is available for this link at the moment."
+            "This public Instagram Reel can be submitted for download. Availability may still depend on Instagram access and rate limits."
+            if reel_download_supported
+            else "The link and content type were identified. Downloads are not enabled for this content type yet."
         ),
     }
 
