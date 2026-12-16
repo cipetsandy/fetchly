@@ -30,11 +30,15 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<InspectResult | null>(null);
   const [isChecking, setIsChecking] = useState(false);
+  const [previewHtml, setPreviewHtml] = useState("");
+  const [previewError, setPreviewError] = useState("");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
     setResult(null);
+    setPreviewHtml("");
+    setPreviewError("");
     const submittedUrl = url.trim();
 
     if (!submittedUrl) {
@@ -67,7 +71,28 @@ export default function Home() {
         const detail = typeof data.detail === "string" ? data.detail : "Please check the link and try again.";
         throw new Error(detail);
       }
-      setResult(data as InspectResult);
+      const inspected = data as InspectResult;
+      setResult(inspected);
+
+      if (
+        inspected.platform === "Instagram" &&
+        ["post", "reel", "igtv_video"].includes(inspected.content_type || "")
+      ) {
+        try {
+          const previewResponse = await fetch(API_BASE_URL + "/api/v1/instagram/preview", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ url: submittedUrl }),
+          });
+          const previewData = await previewResponse.json();
+          if (!previewResponse.ok) {
+            throw new Error(typeof previewData.detail === "string" ? previewData.detail : "Preview unavailable.");
+          }
+          setPreviewHtml(typeof previewData.html === "string" ? previewData.html : "");
+        } catch (previewFailure) {
+          setPreviewError(previewFailure instanceof Error ? previewFailure.message : "Instagram preview is unavailable.");
+        }
+      }
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "Could not reach Fetchly. Please try again.");
     } finally {
@@ -107,7 +132,9 @@ export default function Home() {
             <strong>{result.platform ? result.platform + " link identified" : "Link checked"}</strong>
             {result.content_type && result.content_type !== "unknown" && <p>Detected type: <b>{result.content_type.replaceAll("_", " ")}</b></p>}
             <p>{result.message}</p>
-            {result.download_available === false && result.supported_platform && <p className="availability">Download is not enabled yet. This version currently identifies links only.</p>}
+            {result.download_available === false && result.supported_platform && <p className="availability">Download is not enabled yet. This version can identify links and show an official preview where Instagram permits embedding.</p>}
+            {previewError && <p className="availability">{previewError}</p>}
+            {previewHtml && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" srcDoc={previewHtml} sandbox="allow-scripts allow-popups" loading="lazy" /></div>}
           </div>
         )}
         <div className="trust-note"><ShieldCheck size={16} /> Use content you own or have permission to access.</div>
