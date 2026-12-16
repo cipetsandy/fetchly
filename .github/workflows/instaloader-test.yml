@@ -1,0 +1,67 @@
+name: Instaloader owned-Reel test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: instaloader-owned-reel-test
+  cancel-in-progress: true
+
+jobs:
+  test-owned-reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12.8"
+
+      - name: Install Instaloader
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install instaloader
+
+      - name: Test the specified Reel without login
+        run: |
+          python - <<'PY'
+          import os
+          import tempfile
+          from pathlib import Path
+          import instaloader
+          from instaloader import Post
+
+          shortcode = "Cl08tg7JLi-"
+          loader = instaloader.Instaloader(
+              dirname_pattern="{target}",
+              filename_pattern="{shortcode}",
+              download_pictures=False,
+              download_videos=True,
+              download_video_thumbnails=False,
+              download_geotags=False,
+              download_comments=False,
+              save_metadata=False,
+              compress_json=False,
+              post_metadata_txt_pattern="",
+              quiet=True,
+          )
+
+          try:
+              post = Post.from_shortcode(loader.context, shortcode)
+              if not post.is_video:
+                  raise RuntimeError("The supplied shortcode is not a video post/Reel.")
+              with tempfile.TemporaryDirectory(prefix="fetchly-instaloader-") as tmp:
+                  os.chdir(tmp)
+                  loader.download_post(post, target="owned-reel-test")
+                  files = [p for p in Path("owned-reel-test").rglob("*") if p.is_file()]
+                  total_bytes = sum(p.stat().st_size for p in files)
+                  if not files or total_bytes == 0:
+                      raise RuntimeError("Instaloader did not save a media file.")
+                  print(f"TEST PASSED: downloaded {len(files)} file(s), {total_bytes} bytes.")
+          except Exception as exc:
+              print(f"TEST FAILED: {type(exc).__name__}: {exc}")
+              raise
+          PY
