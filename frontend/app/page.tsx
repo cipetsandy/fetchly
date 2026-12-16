@@ -134,7 +134,7 @@ export default function Home() {
             <p>{result.message}</p>
             {result.download_available === false && result.supported_platform && <p className="availability">Download is not enabled yet. This version can identify links and show an official preview where Instagram permits embedding.</p>}
             {previewError && <p className="availability">{previewError}</p>}
-            {previewHtml && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" srcDoc={previewHtml} sandbox="allow-scripts allow-popups" loading="lazy" /></div>}
+            {previewHtml && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" srcDoc={previewHtml} sandbox="allow-scripts allow-popups" loading="lazy" style={{ width: "100%", maxWidth: 540, height: 620, border: 0, borderRadius: 12, background: "#fff" }} /></div>}
           </div>
         )}
         <div className="trust-note"><ShieldCheck size={16} /> Use content you own or have permission to access.</div>
