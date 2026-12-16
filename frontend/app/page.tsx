@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, Download, Image as ImageIcon, Link2, Play, ShieldCheck, UserRound, Layers, CircleHelp } from "lucide-react";
+import { ArrowRight, Download, Image as ImageIcon, Link2, Play, ShieldCheck, UserRound, Layers, CircleHelp } from "lucide-react";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
 
