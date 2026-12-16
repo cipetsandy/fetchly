@@ -127,7 +127,7 @@ export default function Home() {
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
-      URL.revokeObjectURL(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : "Download failed. Please try again.");
     } finally {
@@ -145,7 +145,7 @@ export default function Home() {
       <section className="hero">
         <div className="eyebrow"><span className="pulse" /> YOUR EVERYDAY MEDIA TOOL</div>
         <h1>Instagram Media<br /><span>Downloader</span></h1>
-        <p className="hero-copy">A simple place to check Instagram media links. Choose a media type, then paste its link below. Media access and downloads will be enabled only where permitted.</p>
+        <p className="hero-copy">Check Instagram links and try downloading public Reels you own or have permission to use. Access can still depend on Instagram availability and rate limits.</p>
         <div className="hero-category-picker" aria-label="Choose media type">
           <span className="picker-label">CHOOSE MEDIA TYPE</span>
           <div className="hero-category-grid">
@@ -207,14 +207,14 @@ export default function Home() {
       <section className="content-section faq-section" id="faq">
         <span className="section-kicker">NEED TO KNOW</span>
         <h2>Frequently asked questions</h2>
-        <details><summary>Is Fetchly's Instagram downloader fully available?</summary><p>Not yet. The current version can identify supported Instagram link types. Actual media processing and downloads are not enabled yet.</p></details>
+        <details><summary>Is Fetchly's Instagram downloader fully available?</summary><p>Public video Reels have a download option where Instagram permits anonymous access. It does not support private content, Stories, Highlights or every public Reel; access may be limited by Instagram.</p></details>
         <details><summary>Which Instagram links can I check?</summary><p>The checker can recognize common profile, post, Reel, story and highlight URL patterns. Recognition does not guarantee that media can be accessed or downloaded.</p></details>
         <details><summary>Can I use Fetchly for private accounts?</summary><p>No. Fetchly is not designed to bypass private account settings, login requirements or other platform restrictions.</p></details>
         <details><summary>Can I download any public Instagram content?</summary><p>Not necessarily. Public visibility alone does not grant download rights. Use content you own or have permission to use, and follow the platform's terms.</p></details>
       </section>
 
       <section className="category-notes" aria-label="Media tool information">
-        {categories.map((item) => <article id={item.id} key={item.id}><h3>Instagram {item.name}</h3><p>{item.detail}. This section is being prepared; link recognition is available where supported, while media downloads are not enabled yet.</p></article>)}
+        {categories.map((item) => <article id={item.id} key={item.id}><h3>Instagram {item.name}</h3><p>{item.id === "reels" ? "Public video Reels can be submitted for download when Instagram allows anonymous access. Only download content you own or have permission to use." : `${item.detail}. Link recognition is available where supported; downloading this content type is not currently enabled.`}</p></article>)}
       </section>
 
       <footer id="about"><a className="brand footer-brand" href="/"><span className="brand-mark">F</span> fetchly<span className="brand-dot">.</span></a><span>All your media. One simple place.</span><a href="#faq">Help & FAQs</a><a href="mailto:hello@fetchly.in">Contact</a><span className="copyright">© {new Date().getFullYear()} Fetchly</span></footer>
