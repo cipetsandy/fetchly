@@ -1,6 +1,13 @@
 name: Fetchly application checks
 
 on:
+  push:
+    branches:
+      - feature/instagram-reel-download
+    paths:
+      - "backend/**"
+      - "frontend/**"
+      - ".github/workflows/backend-checks.yml"
   pull_request:
     paths:
       - "backend/**"
