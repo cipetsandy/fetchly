@@ -1,30 +1,73 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, CircleHelp, Download, Link2, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Download, Link2, ShieldCheck, Sparkles } from "lucide-react";
+
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\\/$/, "");
 
 const tools = [
-  { name: "Media link checker", description: "Check whether a media link is publicly accessible.", icon: Link2 },
+  { name: "Media link checker", description: "Identify supported platforms for public links you are allowed to access.", icon: Link2 },
   { name: "Image utilities", description: "Prepare and optimize images you have permission to use.", icon: Sparkles },
   { name: "Video utilities", description: "Explore tools for your own video files.", icon: Download },
 ];
 
+type InspectResult = {
+  valid: boolean;
+  supported_platform: boolean;
+  platform: string | null;
+  status: string;
+  message: string;
+};
+
 export default function Home() {
   const [url, setUrl] = useState("");
   const [notice, setNotice] = useState("");
+  const [result, setResult] = useState<InspectResult | null>(null);
+  const [isChecking, setIsChecking] = useState(false);
 
-  function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!url.trim()) {
+    setNotice("");
+    setResult(null);
+
+    const submittedUrl = url.trim();
+    if (!submittedUrl) {
       setNotice("Paste a link to get started.");
       return;
     }
+
     try {
-      const parsed = new URL(url.trim());
-      if (!["http:", "https:"].includes(parsed.protocol)) throw new Error("Invalid protocol");
-      setNotice("The interface is ready. Supported, permitted link processing will be added in a later release.");
+      const parsed = new URL(submittedUrl);
+      if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) {
+        throw new Error("Invalid URL");
+      }
     } catch {
       setNotice("Please enter a valid URL beginning with https://");
+      return;
+    }
+
+    if (!API_BASE_URL) {
+      setNotice("The link checker API is not connected yet. The website is live; backend hosting and its URL still need to be configured.");
+      return;
+    }
+
+    setIsChecking(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/api/v1/inspect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: submittedUrl }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = typeof data.detail === "string" ? data.detail : "Please check the link and try again.";
+        throw new Error(detail);
+      }
+      setResult(data as InspectResult);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Could not reach the link checker. Please try again.");
+    } finally {
+      setIsChecking(false);
     }
   }
 
@@ -42,10 +85,17 @@ export default function Home() {
 
         <form className="url-box" onSubmit={handleSubmit}>
           <Link2 size={20} className="input-icon" />
-          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); }} placeholder="Paste a public media link here..." aria-label="Media URL" />
-          <button type="submit">Check link <ArrowRight size={17} /></button>
+          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); }} placeholder="Paste a public media link here..." aria-label="Media URL" />
+          <button type="submit" disabled={isChecking}>{isChecking ? "Checking..." : "Check link"} <ArrowRight size={17} /></button>
         </form>
         {notice && <p className="notice" role="status">{notice}</p>}
+        {result && (
+          <div className="notice" role="status">
+            <strong>{result.platform ? `${result.platform} link` : "Link checked"}</strong>
+            <p>{result.message}</p>
+            {result.status === "integration_not_enabled" && <p>Link identification works; media processing is not enabled.</p>}
+          </div>
+        )}
         <div className="trust-note"><ShieldCheck size={16} /> Use only content you own or are authorized to access.</div>
       </section>
 
@@ -58,7 +108,7 @@ export default function Home() {
 
       <section className="how-section" id="how">
         <div className="how-icon"><Check size={23} /></div>
-        <div><span className="section-kicker">SIMPLE BY DESIGN</span><h2>Made to keep things easy.</h2><p>Paste a supported link, check access, and use the tools available for that content. Fetchly will never ask you to bypass private access or platform restrictions.</p></div>
+        <div><span className="section-kicker">SIMPLE BY DESIGN</span><h2>Made to keep things easy.</h2><p>Paste a supported link to identify its platform. Fetchly will never ask you to bypass private access or platform restrictions.</p></div>
       </section>
 
       <footer id="about"><a className="brand footer-brand" href="/"><span className="brand-mark">F</span> fetchly<span className="brand-dot">.</span></a><span>All Your Media. One Place.</span><a href="mailto:hello@fetchly.in">Contact</a><span className="copyright">© {new Date().getFullYear()} Fetchly</span></footer>
