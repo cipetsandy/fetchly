@@ -30,6 +30,8 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<InspectResult | null>(null);
   const [isChecking, setIsChecking] = useState(false);
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewError, setPreviewError] = useState("");
 
@@ -39,6 +41,7 @@ export default function Home() {
     setResult(null);
     setPreviewUrl("");
     setPreviewError("");
+    setDownloadError("");
     const submittedUrl = url.trim();
 
     if (!submittedUrl) {
@@ -100,6 +103,38 @@ export default function Home() {
     }
   }
 
+  async function handleDownload() {
+    const submittedUrl = url.trim();
+    if (!API_BASE_URL || !submittedUrl) return;
+    setIsDownloading(true);
+    setDownloadError("");
+    try {
+      const response = await fetch(API_BASE_URL + "/api/v1/instagram/download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: submittedUrl }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(typeof data.detail === "string" ? data.detail : "Download could not be completed. Please try again.");
+      }
+      const fileBlob = await response.blob();
+      if (!fileBlob.size) throw new Error("Instagram returned an empty video file.");
+      const objectUrl = URL.createObjectURL(fileBlob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = "fetchly-instagram-reel.mp4";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "Download failed. Please try again.");
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
   return (
     <main>
       <header className="topbar">
@@ -132,7 +167,9 @@ export default function Home() {
             <strong>{result.platform ? result.platform + " link identified" : "Link checked"}</strong>
             {result.content_type && result.content_type !== "unknown" && <p>Detected type: <b>{result.content_type.replaceAll("_", " ")}</b></p>}
             <p>{result.message}</p>
-            {result.download_available === false && result.supported_platform && <p className="availability">Download is not enabled yet. This version can identify links and show an official preview where Instagram permits embedding.</p>}
+            {result.download_available === false && result.supported_platform && <p className="availability">Downloads are not enabled for this content type yet. Public Reel downloads are available to try where Instagram permits access.</p>}
+            {result.download_available && <button type="button" className="download-action" onClick={handleDownload} disabled={isDownloading}>{isDownloading ? "Preparing download..." : "Download Reel"} <Download size={17} /></button>}
+            {downloadError && <p className="availability" role="alert">{downloadError}</p>}
             {previewError && <p className="availability">{previewError}</p>}
             {previewUrl && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" src={previewUrl} loading="lazy" allow="clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", maxWidth: 540, height: 720, border: 0, borderRadius: 12, background: "#fff" }} /></div>}
           </div>
