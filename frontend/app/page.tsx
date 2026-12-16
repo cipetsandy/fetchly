@@ -17,6 +17,8 @@ type InspectResult = {
   platform: string | null;
   status: string;
   message: string;
+  content_type?: string;
+  download_available?: boolean;
 };
 
 export default function Home() {
@@ -92,8 +94,13 @@ export default function Home() {
         {result && (
           <div className="notice" role="status">
             <strong>{result.platform ? `${result.platform} link` : "Link checked"}</strong>
+            {result.content_type && result.content_type !== "unknown" && (
+              <p>Detected type: <strong>{result.content_type.replaceAll("_", " ")}</strong></p>
+            )}
             <p>{result.message}</p>
-            {result.status === "integration_not_enabled" && <p>Link identification works; media processing is not enabled.</p>}
+            {result.download_available === false && result.supported_platform && (
+              <p>Download status: Not available yet. This checker currently identifies links only.</p>
+            )}
           </div>
         )}
         <div className="trust-note"><ShieldCheck size={16} /> Use only content you own or are authorized to access.</div>
