@@ -153,10 +153,10 @@ def fetch_instagram_oembed(post_url: str) -> dict:
         "provider_name": data.get("provider_name", "Instagram"),
         "type": data.get("type", "rich"),
         "width": data.get("width"),
-        "html": data["html"],
+        "preview_url": f"https://www.instagram.com{urlsplit(post_url).path.rstrip('/')}/embed/",
         "preview_available": True,
         "download_available": False,
-        "message": "Official Instagram preview loaded. This is an embed, not a downloadable media file.",
+        "message": "Official Instagram preview is available. This is an embed, not a downloadable media file.",
     }
 
 
