@@ -37,28 +37,28 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
         if not SHORTCODE_PATTERN.fullmatch(shortcode):
             raise InstagramDownloadError("The Instagram Reel link is not valid.")
 
-        loader = instaloader.Instaloader(
-            dirname_pattern="{target}",
-            filename_pattern="{shortcode}",
-            download_pictures=False,
-            download_videos=True,
-            download_video_thumbnails=False,
-            download_geotags=False,
-            download_comments=False,
-            save_metadata=False,
-            compress_json=False,
-            post_metadata_txt_pattern="",
-            quiet=True,
-        )
-        loader.context.request_timeout = 15
-        loader.context.max_connection_attempts = 1
-
-        post = Post.from_shortcode(loader.context, shortcode)
-        if not post.is_video:
-            raise InstagramDownloadError("This link does not point to a video Reel.")
-
         temp_dir = tempfile.mkdtemp(prefix="fetchly-instagram-")
         try:
+            loader = instaloader.Instaloader(
+                dirname_pattern=str(Path(temp_dir) / "{target}"),
+                filename_pattern="{shortcode}",
+                download_pictures=False,
+                download_videos=True,
+                download_video_thumbnails=False,
+                download_geotags=False,
+                download_comments=False,
+                save_metadata=False,
+                compress_json=False,
+                post_metadata_txt_pattern="",
+                quiet=True,
+            )
+            loader.context.request_timeout = 15
+            loader.context.max_connection_attempts = 1
+
+            post = Post.from_shortcode(loader.context, shortcode)
+            if not post.is_video:
+                raise InstagramDownloadError("This link does not point to a video Reel.")
+
             loader.download_post(post, target="fetchly-download")
             candidates = [
                 item for item in Path(temp_dir, "fetchly-download").rglob("*")
