@@ -1,6 +1,9 @@
+from io import BytesIO
 from urllib.parse import urlsplit
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import Response
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 router = APIRouter(tags=["media"])
@@ -17,6 +20,10 @@ PLATFORMS = {
     "twitter.com": "X",
     "pinterest.com": "Pinterest",
 }
+
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_PIXELS = 20_000_000
+ALLOWED_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
 
 
 class InspectRequest(BaseModel):
@@ -72,3 +79,56 @@ async def inspect_link(payload: InspectRequest):
             "only public or user-authorized content may be supported in a future release."
         ),
     }
+
+
+@router.post(
+    "/media/image/compress",
+    summary="Compress an image uploaded by the user",
+    response_class=Response,
+)
+async def compress_image(file: UploadFile = File(...)):
+    """Convert a user-owned/authorized JPEG, PNG, or WebP image to optimized WebP."""
+    raw = await file.read(MAX_IMAGE_BYTES + 1)
+    await file.close()
+
+    if not raw:
+        raise HTTPException(status_code=400, detail="Please choose an image file.")
+    if len(raw) > MAX_IMAGE_BYTES:
+        raise HTTPException(status_code=413, detail="Image is too large. Maximum file size is 10 MB.")
+
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            if source.format not in ALLOWED_IMAGE_FORMATS:
+                raise HTTPException(
+                    status_code=415,
+                    detail="Unsupported image format. Please upload JPEG, PNG, or WebP.",
+                )
+            if source.width * source.height > MAX_IMAGE_PIXELS:
+                raise HTTPException(
+                    status_code=413,
+                    detail="Image dimensions are too large. Maximum is 20 megapixels.",
+                )
+            source.load()
+            image = ImageOps.exif_transpose(source)
+            has_alpha = "A" in image.getbands()
+            image = image.convert("RGBA" if has_alpha else "RGB")
+    except HTTPException:
+        raise
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        raise HTTPException(status_code=400, detail="The uploaded file is not a valid supported image.")
+
+    output = BytesIO()
+    image.save(output, format="WEBP", quality=82, method=6)
+    compressed = output.getvalue()
+    saved_percent = max(0, round((1 - len(compressed) / len(raw)) * 100))
+
+    return Response(
+        content=compressed,
+        media_type="image/webp",
+        headers={
+            "Content-Disposition": 'attachment; filename="fetchly-optimized.webp"',
+            "X-Original-Size": str(len(raw)),
+            "X-Processed-Size": str(len(compressed)),
+            "X-Saved-Percent": str(saved_percent),
+        },
+    )
