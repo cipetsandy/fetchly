@@ -26,6 +26,7 @@ type InspectResult = {
 
 export default function Home() {
   const [url, setUrl] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("reels");
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<InspectResult | null>(null);
   const [isChecking, setIsChecking] = useState(false);
@@ -84,7 +85,17 @@ export default function Home() {
       <section className="hero">
         <div className="eyebrow"><span className="pulse" /> YOUR EVERYDAY MEDIA TOOL</div>
         <h1>Instagram Media<br /><span>Downloader</span></h1>
-        <p className="hero-copy">A simple place to check Instagram media links. Paste a link below to identify the content type. Media access and downloads will be enabled only where permitted.</p>
+        <p className="hero-copy">A simple place to check Instagram media links. Choose a media type, then paste its link below. Media access and downloads will be enabled only where permitted.</p>
+        <div className="hero-category-picker" aria-label="Choose media type">
+          <span className="picker-label">CHOOSE MEDIA TYPE</span>
+          <div className="hero-category-grid">
+            {categories.map((item) => { const Icon = item.icon; return (
+              <button type="button" key={item.id} className={`hero-category-option${selectedCategory === item.id ? " active" : ""}`} aria-pressed={selectedCategory === item.id} onClick={() => setSelectedCategory(item.id)}>
+                <Icon size={17} /><span>{item.name}</span>
+              </button>
+            ); })}
+          </div>
+        </div>
         <form className="url-box" onSubmit={handleSubmit}>
           <Link2 size={20} className="input-icon" />
           <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); }} placeholder="Paste valid link here..." aria-label="Instagram media URL" />
