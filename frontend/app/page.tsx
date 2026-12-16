@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ArrowRight, Check, Download, Link2, ShieldCheck, Sparkles } from "lucide-react";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\\/$/, "");
+const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
 
 const tools = [
   { name: "Media link checker", description: "Identify supported platforms for public links you are allowed to access.", icon: Link2 },
