@@ -1,14 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Check, Download, Link2, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Download, Image as ImageIcon, Link2, Play, ShieldCheck, UserRound, Layers, CircleHelp } from "lucide-react";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
 
-const tools = [
-  { name: "Media link checker", description: "Identify supported platforms for public links you are allowed to access.", icon: Link2 },
-  { name: "Image utilities", description: "Prepare and optimize images you have permission to use.", icon: Sparkles },
-  { name: "Video utilities", description: "Explore tools for your own video files.", icon: Download },
+const categories = [
+  { name: "Video", detail: "Video links and media tools", icon: Play, id: "video" },
+  { name: "Reels", detail: "Instagram Reels link checker", icon: Download, id: "reels" },
+  { name: "Photo", detail: "Photo and post link checker", icon: ImageIcon, id: "photo" },
+  { name: "DP", detail: "Profile link tools", icon: UserRound, id: "dp" },
+  { name: "Stories", detail: "Story link information", icon: Layers, id: "stories" },
+  { name: "Highlights", detail: "Highlight link information", icon: CircleHelp, id: "highlights" },
 ];
 
 type InspectResult = {
@@ -31,8 +34,8 @@ export default function Home() {
     event.preventDefault();
     setNotice("");
     setResult(null);
-
     const submittedUrl = url.trim();
+
     if (!submittedUrl) {
       setNotice("Paste a link to get started.");
       return;
@@ -40,22 +43,20 @@ export default function Home() {
 
     try {
       const parsed = new URL(submittedUrl);
-      if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) {
-        throw new Error("Invalid URL");
-      }
+      if (!["http:", "https:"].includes(parsed.protocol) || !parsed.hostname) throw new Error("Invalid URL");
     } catch {
-      setNotice("Please enter a valid URL beginning with https://");
+      setNotice("Please enter a valid link beginning with https://");
       return;
     }
 
     if (!API_BASE_URL) {
-      setNotice("The link checker API is not connected yet. The website is live; backend hosting and its URL still need to be configured.");
+      setNotice("The link checker is not connected. Please try again later.");
       return;
     }
 
     setIsChecking(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/v1/inspect`, {
+      const response = await fetch(API_BASE_URL + "/api/v1/inspect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: submittedUrl }),
@@ -67,7 +68,7 @@ export default function Home() {
       }
       setResult(data as InspectResult);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : "Could not reach the link checker. Please try again.");
+      setNotice(error instanceof Error ? error.message : "Could not reach Fetchly. Please try again.");
     } finally {
       setIsChecking(false);
     }
@@ -77,48 +78,71 @@ export default function Home() {
     <main>
       <header className="topbar">
         <a className="brand" href="/" aria-label="Fetchly home"><span className="brand-mark">F</span> fetchly<span className="brand-dot">.</span></a>
-        <nav><a href="#tools">Tools</a><a href="#how">How it works</a><a className="nav-cta" href="#about">About Fetchly <ArrowRight size={15} /></a></nav>
+        <nav><a href="#categories">Discover more</a><a href="#how">How it works</a><a className="nav-cta" href="#faq">FAQs <ArrowRight size={15} /></a></nav>
       </header>
 
       <section className="hero">
-        <div className="eyebrow"><span className="pulse" /> YOUR MEDIA TOOLKIT</div>
-        <h1>Everything media.<br /><span>One simple place.</span></h1>
-        <p className="hero-copy">A cleaner way to work with media you own or have permission to use. Simple tools, thoughtful design, and responsible access.</p>
-
+        <div className="eyebrow"><span className="pulse" /> YOUR EVERYDAY MEDIA TOOL</div>
+        <h1>Instagram Media<br /><span>Downloader</span></h1>
+        <p className="hero-copy">A simple place to check Instagram media links. Paste a link below to identify the content type. Media access and downloads will be enabled only where permitted.</p>
         <form className="url-box" onSubmit={handleSubmit}>
           <Link2 size={20} className="input-icon" />
-          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); }} placeholder="Paste a public media link here..." aria-label="Media URL" />
-          <button type="submit" disabled={isChecking}>{isChecking ? "Checking..." : "Check link"} <ArrowRight size={17} /></button>
+          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); }} placeholder="Paste valid link here..." aria-label="Instagram media URL" />
+          <button type="submit" disabled={isChecking}>{isChecking ? "Checking..." : "Find Media"} <ArrowRight size={17} /></button>
         </form>
         {notice && <p className="notice" role="status">{notice}</p>}
         {result && (
-          <div className="notice" role="status">
-            <strong>{result.platform ? `${result.platform} link` : "Link checked"}</strong>
-            {result.content_type && result.content_type !== "unknown" && (
-              <p>Detected type: <strong>{result.content_type.replaceAll("_", " ")}</strong></p>
-            )}
+          <div className="result-panel" role="status">
+            <strong>{result.platform ? result.platform + " link identified" : "Link checked"}</strong>
+            {result.content_type && result.content_type !== "unknown" && <p>Detected type: <b>{result.content_type.replaceAll("_", " ")}</b></p>}
             <p>{result.message}</p>
-            {result.download_available === false && result.supported_platform && (
-              <p>Download status: Not available yet. This checker currently identifies links only.</p>
-            )}
+            {result.download_available === false && result.supported_platform && <p className="availability">Download is not enabled yet. This version currently identifies links only.</p>}
           </div>
         )}
-        <div className="trust-note"><ShieldCheck size={16} /> Use only content you own or are authorized to access.</div>
+        <div className="trust-note"><ShieldCheck size={16} /> Use content you own or have permission to access.</div>
       </section>
 
-      <section className="tools-section" id="tools">
-        <div className="section-heading"><div><span className="section-kicker">BUILT FOR EVERYDAY CREATORS</span><h2>Useful tools. No clutter.</h2></div><span className="coming-soon">MORE TOOLS COMING</span></div>
-        <div className="tool-grid">
-          {tools.map((tool) => { const Icon = tool.icon; return <article className="tool-card" key={tool.name}><div className="tool-icon"><Icon size={21} /></div><h3>{tool.name}</h3><p>{tool.description}</p><span className="tool-link">Explore tool <ArrowRight size={15} /></span></article>; })}
+      <section className="category-section" id="categories">
+        <div className="section-heading"><div><span className="section-kicker">DISCOVER MORE</span><h2>Choose what you want to explore</h2></div><span className="coming-soon">TOOLS IN DEVELOPMENT</span></div>
+        <div className="category-grid">
+          {categories.map((item) => { const Icon = item.icon; return (
+            <a className="category-card" href={"#"+item.id} key={item.id}>
+              <span className="category-icon"><Icon size={21} /></span><span className="category-copy"><b>{item.name}</b><small>{item.detail}</small></span><ArrowRight className="category-arrow" size={17} />
+            </a>
+          ); })}
         </div>
       </section>
 
-      <section className="how-section" id="how">
-        <div className="how-icon"><Check size={23} /></div>
-        <div><span className="section-kicker">SIMPLE BY DESIGN</span><h2>Made to keep things easy.</h2><p>Paste a supported link to identify its platform. Fetchly will never ask you to bypass private access or platform restrictions.</p></div>
+      <section className="content-section" id="how">
+        <span className="section-kicker">HOW FETCHLY WORKS</span>
+        <h2>Check a media link in three simple steps</h2>
+        <div className="steps-grid">
+          <article><span>01</span><h3>Copy the link</h3><p>Copy the URL of a public Instagram post, Reel, profile or other supported page that you are authorized to access.</p></article>
+          <article><span>02</span><h3>Paste it on Fetchly</h3><p>Paste the link into the box above and select Find Media. Fetchly checks the link and identifies its content type.</p></article>
+          <article><span>03</span><h3>See the result</h3><p>When a permitted media integration is available, supported content can be presented with clear next steps.</p></article>
+        </div>
       </section>
 
-      <footer id="about"><a className="brand footer-brand" href="/"><span className="brand-mark">F</span> fetchly<span className="brand-dot">.</span></a><span>All Your Media. One Place.</span><a href="mailto:hello@fetchly.in">Contact</a><span className="copyright">© {new Date().getFullYear()} Fetchly</span></footer>
+      <section className="content-section info-section">
+        <span className="section-kicker">MADE FOR CREATORS</span>
+        <h2>One clean place for your media workflow</h2>
+        <p>Fetchly is being built as a straightforward toolkit for working with media links and creator assets. The goal is to make common tasks easier without clutter, confusing steps or misleading download promises. Availability depends on the platform, the type of content and the permissions attached to it.</p>
+      </section>
+
+      <section className="content-section faq-section" id="faq">
+        <span className="section-kicker">NEED TO KNOW</span>
+        <h2>Frequently asked questions</h2>
+        <details><summary>Is Fetchly's Instagram downloader fully available?</summary><p>Not yet. The current version can identify supported Instagram link types. Actual media processing and downloads are not enabled yet.</p></details>
+        <details><summary>Which Instagram links can I check?</summary><p>The checker can recognize common profile, post, Reel, story and highlight URL patterns. Recognition does not guarantee that media can be accessed or downloaded.</p></details>
+        <details><summary>Can I use Fetchly for private accounts?</summary><p>No. Fetchly is not designed to bypass private account settings, login requirements or other platform restrictions.</p></details>
+        <details><summary>Can I download any public Instagram content?</summary><p>Not necessarily. Public visibility alone does not grant download rights. Use content you own or have permission to use, and follow the platform's terms.</p></details>
+      </section>
+
+      <section className="category-notes" aria-label="Media tool information">
+        {categories.map((item) => <article id={item.id} key={item.id}><h3>Instagram {item.name}</h3><p>{item.detail}. This section is being prepared; link recognition is available where supported, while media downloads are not enabled yet.</p></article>)}
+      </section>
+
+      <footer id="about"><a className="brand footer-brand" href="/"><span className="brand-mark">F</span> fetchly<span className="brand-dot">.</span></a><span>All your media. One simple place.</span><a href="#faq">Help & FAQs</a><a href="mailto:hello@fetchly.in">Contact</a><span className="copyright">© {new Date().getFullYear()} Fetchly</span></footer>
     </main>
   );
 }
