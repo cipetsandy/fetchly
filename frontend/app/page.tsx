@@ -30,14 +30,14 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [result, setResult] = useState<InspectResult | null>(null);
   const [isChecking, setIsChecking] = useState(false);
-  const [previewHtml, setPreviewHtml] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
   const [previewError, setPreviewError] = useState("");
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setNotice("");
     setResult(null);
-    setPreviewHtml("");
+    setPreviewUrl("");
     setPreviewError("");
     const submittedUrl = url.trim();
 
@@ -88,7 +88,7 @@ export default function Home() {
           if (!previewResponse.ok) {
             throw new Error(typeof previewData.detail === "string" ? previewData.detail : "Preview unavailable.");
           }
-          setPreviewHtml(typeof previewData.html === "string" ? previewData.html : "");
+          setPreviewUrl(typeof previewData.preview_url === "string" ? previewData.preview_url : "");
         } catch (previewFailure) {
           setPreviewError(previewFailure instanceof Error ? previewFailure.message : "Instagram preview is unavailable.");
         }
@@ -134,7 +134,7 @@ export default function Home() {
             <p>{result.message}</p>
             {result.download_available === false && result.supported_platform && <p className="availability">Download is not enabled yet. This version can identify links and show an official preview where Instagram permits embedding.</p>}
             {previewError && <p className="availability">{previewError}</p>}
-            {previewHtml && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" srcDoc={previewHtml} sandbox="allow-scripts allow-popups" loading="lazy" style={{ width: "100%", maxWidth: 540, height: 620, border: 0, borderRadius: 12, background: "#fff" }} /></div>}
+            {previewUrl && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" src={previewUrl} loading="lazy" allow="clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", maxWidth: 540, height: 720, border: 0, borderRadius: 12, background: "#fff" }} /></div>}
           </div>
         )}
         <div className="trust-note"><ShieldCheck size={16} /> Use content you own or have permission to access.</div>
