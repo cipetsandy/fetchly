@@ -1,9 +1,10 @@
-name: Fetchly backend checks
+name: Fetchly application checks
 
 on:
   pull_request:
     paths:
       - "backend/**"
+      - "frontend/**"
       - ".github/workflows/backend-checks.yml"
   workflow_dispatch:
 
@@ -36,3 +37,18 @@ jobs:
           assert ("/api/v1/inspect", "POST") in routes, "Inspect route missing"
           print("Backend imports and required routes: OK")
           PY
+
+  frontend-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm install
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
