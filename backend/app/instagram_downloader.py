@@ -54,6 +54,44 @@ def _download_with_ytdlp(shortcode: str, temp_dir: str) -> Path:
     return video_path
 
 
+def _download_with_parthdl(shortcode: str, temp_dir: str) -> Path:
+    """Try the independently tested anonymous parth-dl extractor; no cookies."""
+    from parth_dl import InstagramDownloader
+
+    reel_url = f"https://www.instagram.com/reel/{shortcode}/"
+    extractor = InstagramDownloader(verbose=False, rate_limit=True, quiet=True)
+    info = extractor.get_info(reel_url)
+    video_entries = [
+        entry for entry in (info.get("entries") or [])
+        if entry.get("kind") == "video" and entry.get("formats")
+    ]
+    if not video_entries:
+        raise InstagramDownloadError("No playable public Reel video was found.")
+
+    result = extractor.download(
+        reel_url,
+        output_path=temp_dir,
+        output_mode="directory",
+        info=info,
+    )
+    results = result if isinstance(result, list) else [result]
+    paths = [Path(item) for item in results if item]
+    if len(paths) != 1:
+        raise InstagramDownloadError("The extractor did not return exactly one video.")
+
+    video_path = paths[0]
+    if video_path.is_symlink() or not video_path.is_file():
+        raise InstagramDownloadError("The downloaded file was not valid.")
+    if video_path.resolve().parent != Path(temp_dir).resolve():
+        raise InstagramDownloadError("The downloaded file path was not valid.")
+    if video_path.suffix.lower() != ".mp4":
+        raise InstagramDownloadError("The extractor did not provide an MP4 video.")
+    size = video_path.stat().st_size
+    if size <= 0 or size > MAX_DOWNLOAD_BYTES:
+        raise InstagramDownloadError("The Reel is empty or exceeds the 100 MB limit.")
+    return video_path
+
+
 def download_public_reel(raw_url: str) -> tuple[Path, str]:
     """Download one public Reel without an Instagram login or saved session."""
     stage = "url_validation"
@@ -99,7 +137,11 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
                 if type(exc).__name__ != "LoginRequiredException":
                     raise
                 stage = "ytdlp_fallback"
-                video_path = _download_with_ytdlp(shortcode, temp_dir)
+                try:
+                    video_path = _download_with_ytdlp(shortcode, temp_dir)
+                except Exception:
+                    stage = "parthdl_fallback"
+                    video_path = _download_with_parthdl(shortcode, temp_dir)
                 return video_path, temp_dir
 
             if not post.is_video or not post.video_url:
