@@ -83,7 +83,7 @@ class InstagramDownloaderTests(unittest.TestCase):
     def test_ytdlp_is_used_when_parthdl_fails(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "reel.mp4"
-            video_path.write_bytes(b"video-with-audio")
+            video_path.write_bytes(make_mp4(with_audio=True))
 
             with patch.object(
                 downloader.tempfile, "mkdtemp", return_value=temp_dir
