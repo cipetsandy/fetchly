@@ -3,12 +3,17 @@ from urllib.parse import urlencode, urlsplit
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
 from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
+
+from app.instagram_downloader import InstagramDownloadError, download_public_reel
+
+import shutil
 
 router = APIRouter(tags=["media"])
 
@@ -60,7 +65,6 @@ def instagram_content_type(path: str) -> str:
         return "story"
     if first in {"explore", "accounts", "direct"}:
         return "other"
-    # A single non-reserved path segment is commonly a profile username.
     if len(parts) == 1:
         return "profile"
     return "other"
@@ -73,7 +77,6 @@ async def inspect_link(payload: InspectRequest):
     try:
         parsed = urlsplit(raw_url)
         hostname = parsed.hostname
-        # Accessing .port also validates malformed port values.
         _ = parsed.port
     except ValueError:
         raise HTTPException(status_code=422, detail="Please provide a valid URL.")
@@ -99,21 +102,19 @@ async def inspect_link(payload: InspectRequest):
             "message": "This platform is not supported yet.",
         }
 
-    content_type = (
-        instagram_content_type(parsed.path)
-        if platform == "Instagram"
-        else "unknown"
-    )
+    content_type = instagram_content_type(parsed.path) if platform == "Instagram" else "unknown"
+    reel_download_supported = platform == "Instagram" and content_type == "reel"
     return {
         "valid": True,
         "supported_platform": True,
         "platform": platform,
         "content_type": content_type,
-        "download_available": False,
-        "status": "integration_not_enabled",
+        "download_available": reel_download_supported,
+        "status": "download_enabled" if reel_download_supported else "integration_not_enabled",
         "message": (
-            "The link and content type were identified. A permitted media integration "
-            "is not enabled yet, so no download is available for this link at the moment."
+            "This public Instagram Reel can be submitted for download. Availability may still depend on Instagram access and rate limits."
+            if reel_download_supported
+            else "The link and content type were identified. Downloads are not enabled for this content type yet."
         ),
     }
 
@@ -148,7 +149,6 @@ def fetch_instagram_oembed(post_url: str) -> dict:
             detail="Instagram did not return an embeddable preview for this link.",
         )
 
-    # Meta oEmbed data is returned only to render the official front-end embed.
     return {
         "provider_name": data.get("provider_name", "Instagram"),
         "type": data.get("type", "rich"),
@@ -186,10 +186,25 @@ async def instagram_preview(payload: InspectRequest):
             detail="Official previews are currently supported for Instagram posts and Reels, not profiles or Stories.",
         )
 
-    # Normalize the host and discard tracking/query parameters before sending to Meta.
     slug = parsed.path.rstrip("/")
     canonical_url = f"https://www.instagram.com{slug}/"
     return await run_in_threadpool(fetch_instagram_oembed, canonical_url)
+
+
+@router.post("/instagram/download", summary="Download a public Instagram Reel video")
+async def instagram_download(payload: InspectRequest):
+    """Download a public Reel without account login; only use content you may download."""
+    try:
+        video_path, temp_dir = await run_in_threadpool(download_public_reel, payload.url)
+    except InstagramDownloadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return FileResponse(
+        path=video_path,
+        media_type="video/mp4",
+        filename="fetchly-instagram-reel.mp4",
+        background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
+    )
 
 
 @router.post(
