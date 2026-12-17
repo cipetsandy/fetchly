@@ -40,11 +40,13 @@ class InstagramDownloaderTests(unittest.TestCase):
             fake_ydl.__exit__.return_value = False
             fake_ydl.extract_info.return_value = {"filepath": str(video_path)}
 
-            with patch.object(downloader.yt_dlp, "YoutubeDL", return_value=fake_ydl):
+            with patch.object(
+                downloader.yt_dlp, "YoutubeDL", return_value=fake_ydl
+            ) as youtube_dl:
                 result = downloader._download_with_ytdlp("AbCd12345", temp_dir)
 
             self.assertEqual(result, video_path)
-            options = downloader.yt_dlp.YoutubeDL.call_args.args[0]
+            options = youtube_dl.call_args.args[0]
             self.assertEqual(options["format"], "bestvideo*+bestaudio/best[acodec!=none]")
             self.assertEqual(options["merge_output_format"], "mp4")
 
