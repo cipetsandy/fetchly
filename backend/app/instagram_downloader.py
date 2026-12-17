@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import instaloader
+import yt_dlp
 from instaloader import Post
 
 
@@ -21,8 +22,40 @@ class InstagramDownloadError(Exception):
     """A safe, user-facing Instagram download failure."""
 
 
+def _download_with_ytdlp(shortcode: str, temp_dir: str) -> Path:
+    """Try yt-dlp's anonymous public Reel extractor; never load cookies."""
+    output_template = str(Path(temp_dir) / "%(id)s.%(ext)s")
+    options = {
+        "format": "best[ext=mp4]/best",
+        "outtmpl": output_template,
+        "max_filesize": MAX_DOWNLOAD_BYTES,
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "retries": 1,
+        "socket_timeout": 15,
+    }
+    reel_url = f"https://www.instagram.com/reel/{shortcode}/"
+    with yt_dlp.YoutubeDL(options) as ydl:
+        info = ydl.extract_info(reel_url, download=True)
+        if not info:
+            raise InstagramDownloadError("Instagram did not return a downloadable video.")
+        downloads = info.get("requested_downloads") or []
+        filename = downloads[0].get("filepath") if downloads else None
+        video_path = Path(filename) if filename else Path(ydl.prepare_filename(info))
+
+    # Do not allow an unexpected path, non-MP4 output, or oversized file.
+    if video_path.resolve().parent != Path(temp_dir).resolve():
+        raise InstagramDownloadError("The downloaded file path was not valid.")
+    if video_path.suffix.lower() != ".mp4" or not video_path.is_file():
+        raise InstagramDownloadError("Instagram did not provide an MP4 video.")
+    if video_path.stat().st_size <= 0 or video_path.stat().st_size > MAX_DOWNLOAD_BYTES:
+        raise InstagramDownloadError("The Reel is empty or exceeds the 100 MB limit.")
+    return video_path
+
+
 def download_public_reel(raw_url: str) -> tuple[Path, str]:
-    """Stream one public Reel to a temporary MP4; no login/session is used."""
+    """Download one public Reel without an Instagram login or saved session."""
     stage = "url_validation"
     try:
         parsed = urlsplit(raw_url.strip())
@@ -58,12 +91,20 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
             loader.context.max_connection_attempts = 1
 
             stage = "post_lookup"
-            post = Post.from_shortcode(loader.context, shortcode)
+            try:
+                post = Post.from_shortcode(loader.context, shortcode)
+            except Exception as exc:
+                # Instaloader may require login even for public posts. Try a
+                # separate anonymous extractor only for that specific failure.
+                if type(exc).__name__ != "LoginRequiredException":
+                    raise
+                stage = "ytdlp_fallback"
+                video_path = _download_with_ytdlp(shortcode, temp_dir)
+                return video_path, temp_dir
+
             if not post.is_video or not post.video_url:
                 raise InstagramDownloadError("This link does not point to an accessible video Reel.")
 
-            # Stream in bounded chunks so oversized videos are rejected before
-            # the complete file is written to disk.
             stage = "video_request"
             response = loader.context.get_raw(post.video_url)
             try:
@@ -94,7 +135,6 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
 
                 if total_bytes <= 0:
                     raise InstagramDownloadError("Instagram returned an empty video file.")
-
                 return video_path, temp_dir
             finally:
                 response.close()
