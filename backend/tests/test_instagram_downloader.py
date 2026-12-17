@@ -314,3 +314,58 @@ class CobaltClientTests(unittest.TestCase):
                     "https://www.instagram.com/reel/AbCd12345/",
                     "https://cobalt.example",
                 )
+
+
+class CobaltFallbackIntegrationTests(unittest.TestCase):
+    def test_cobalt_is_used_after_parthdl_and_ytdlp_fail(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video_path = Path(temp_dir) / "reel.mp4"
+            video_path.write_bytes(make_mp4(with_audio=True))
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), \
+                 patch.object(downloader, "_download_with_parthdl", side_effect=RuntimeError("blocked")), \
+                 patch.object(downloader, "_download_with_ytdlp", side_effect=RuntimeError("blocked")), \
+                 patch.dict("os.environ", {"COBALT_API_URL": "https://cobalt.example", "COBALT_API_KEY": "private-test-key"}), \
+                 patch("app.cobalt_client.download_with_cobalt", return_value=video_path) as cobalt:
+                result, returned_dir = downloader.download_public_reel(
+                    "https://www.instagram.com/reel/AbCd12345/"
+                )
+            self.assertEqual(result, video_path)
+            self.assertEqual(returned_dir, temp_dir)
+            cobalt.assert_called_once_with(
+                "AbCd12345", temp_dir, "https://cobalt.example", "private-test-key"
+            )
+
+    def test_cobalt_is_skipped_when_not_configured(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), \
+                 patch.object(downloader, "_download_with_parthdl", side_effect=RuntimeError("blocked")), \
+                 patch.object(downloader, "_download_with_ytdlp", side_effect=RuntimeError("blocked")), \
+                 patch.dict("os.environ", {}, clear=True), \
+                 patch("app.cobalt_client.download_with_cobalt") as cobalt:
+                with self.assertRaises(downloader.InstagramDownloadError):
+                    downloader.download_public_reel(
+                        "https://www.instagram.com/reel/AbCd12345/"
+                    )
+            cobalt.assert_not_called()
+
+    def test_cobalt_download_rejects_image_preview_and_does_not_return_it(self):
+        from app import cobalt_client
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        response.geturl.return_value = "https://cobalt.example/tunnel?id=abc"
+        response.headers = {"Content-Type": "image/jpeg"}
+        response.read.return_value = b"not a video"
+        opener = MagicMock()
+        opener.open.return_value = response
+        with tempfile.TemporaryDirectory() as temp_dir, \
+             patch.object(cobalt_client, "request_cobalt_download", return_value={
+                 "status": "tunnel",
+                 "url": "https://cobalt.example/tunnel?id=abc",
+             }), \
+             patch.object(cobalt_client, "build_opener", return_value=opener):
+            with self.assertRaises(cobalt_client.CobaltAPIError):
+                cobalt_client.download_with_cobalt(
+                    "AbCd12345", temp_dir, "https://cobalt.example", "token"
+                )
+            self.assertFalse((Path(temp_dir) / "AbCd12345.mp4").exists())
