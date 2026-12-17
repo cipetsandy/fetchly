@@ -211,3 +211,86 @@ class InstagramRouteTests(unittest.IsolatedAsyncioTestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+
+class CobaltClientTests(unittest.TestCase):
+    def test_posts_audio_video_request_and_parses_tunnel_response(self):
+        import json
+
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        response.read.return_value = json.dumps({
+            "status": "tunnel",
+            "url": "https://cobalt.example/tunnel?id=abc",
+            "filename": "reel.mp4",
+        }).encode()
+
+        with patch.object(downloader, "logger"):
+            with patch("app.cobalt_client.urlopen", return_value=response) as open_url:
+                from app import cobalt_client
+                result = cobalt_client.request_cobalt_download(
+                    "https://www.instagram.com/reel/AbCd12345/",
+                    "https://cobalt.example",
+                    "test-token",
+                )
+
+        self.assertEqual(result["status"], "tunnel")
+        request = open_url.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.get_header("Accept"), "application/json")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+        body = json.loads(request.data.decode())
+        self.assertEqual(body["downloadMode"], "auto")
+        self.assertEqual(body["videoQuality"], "1080")
+
+    def test_rejects_non_https_cobalt_api(self):
+        from app import cobalt_client
+        with self.assertRaises(cobalt_client.CobaltAPIError):
+            cobalt_client.request_cobalt_download(
+                "https://www.instagram.com/reel/AbCd12345/",
+                "http://cobalt.example",
+            )
+
+    def test_rejects_non_instagram_reel_before_network_request(self):
+        from app import cobalt_client
+        with patch("app.cobalt_client.urlopen") as open_url:
+            with self.assertRaises(cobalt_client.CobaltAPIError):
+                cobalt_client.request_cobalt_download(
+                    "https://example.com/reel/AbCd12345/",
+                    "https://cobalt.example",
+                )
+        open_url.assert_not_called()
+
+    def test_rejects_invalid_media_url_from_cobalt(self):
+        import json
+        from app import cobalt_client
+
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        response.read.return_value = json.dumps({
+            "status": "redirect",
+            "url": "file:///etc/passwd",
+        }).encode()
+        with patch("app.cobalt_client.urlopen", return_value=response):
+            with self.assertRaises(cobalt_client.CobaltAPIError):
+                cobalt_client.request_cobalt_download(
+                    "https://www.instagram.com/reel/AbCd12345/",
+                    "https://cobalt.example",
+                )
+
+    def test_reports_picker_as_not_yet_supported(self):
+        import json
+        from app import cobalt_client
+
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.__exit__.return_value = False
+        response.read.return_value = json.dumps({"status": "picker", "picker": []}).encode()
+        with patch("app.cobalt_client.urlopen", return_value=response):
+            with self.assertRaisesRegex(cobalt_client.CobaltAPIError, "multiple media items"):
+                cobalt_client.request_cobalt_download(
+                    "https://www.instagram.com/reel/AbCd12345/",
+                    "https://cobalt.example",
+                )
