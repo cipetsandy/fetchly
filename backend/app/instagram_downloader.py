@@ -1,3 +1,4 @@
+import logging
 import re
 import shutil
 import tempfile
@@ -7,6 +8,8 @@ from urllib.parse import urlsplit
 import instaloader
 from instaloader import Post
 
+
+logger = logging.getLogger(__name__)
 
 INSTAGRAM_HOSTS = {"instagram.com", "www.instagram.com"}
 SHORTCODE_PATTERN = re.compile(r"^[A-Za-z0-9_-]{5,20}$")
@@ -20,6 +23,7 @@ class InstagramDownloadError(Exception):
 
 def download_public_reel(raw_url: str) -> tuple[Path, str]:
     """Stream one public Reel to a temporary MP4; no login/session is used."""
+    stage = "url_validation"
     try:
         parsed = urlsplit(raw_url.strip())
         if (
@@ -53,12 +57,14 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
             loader.context.request_timeout = 15
             loader.context.max_connection_attempts = 1
 
+            stage = "post_lookup"
             post = Post.from_shortcode(loader.context, shortcode)
             if not post.is_video or not post.video_url:
                 raise InstagramDownloadError("This link does not point to an accessible video Reel.")
 
             # Stream in bounded chunks so oversized videos are rejected before
             # the complete file is written to disk.
+            stage = "video_request"
             response = loader.context.get_raw(post.video_url)
             try:
                 response.raise_for_status()
@@ -74,6 +80,7 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
 
                 video_path = Path(temp_dir) / f"{shortcode}.mp4"
                 total_bytes = 0
+                stage = "video_stream"
                 with video_path.open("wb") as output:
                     for chunk in response.iter_content(chunk_size=DOWNLOAD_CHUNK_BYTES):
                         if not chunk:
@@ -97,7 +104,16 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
     except InstagramDownloadError:
         raise
     except Exception as exc:
-        # Do not expose internal library/network details to public API callers.
+        # Log only a stage, exception class, and optional HTTP status. Never log
+        # the supplied URL, shortcode, response body, or exception message.
+        response = getattr(exc, "response", None)
+        status_code = getattr(response, "status_code", None)
+        logger.error(
+            "Instagram Reel download failed: stage=%s exception_type=%s http_status=%s",
+            stage,
+            type(exc).__name__,
+            status_code if status_code is not None else "unknown",
+        )
         raise InstagramDownloadError(
             "Could not download this Reel. It may be private, unavailable, restricted, or temporarily rate-limited."
         ) from exc
