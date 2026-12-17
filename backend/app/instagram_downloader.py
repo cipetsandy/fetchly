@@ -1,5 +1,6 @@
 import logging
 import re
+import struct
 import tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -18,6 +19,48 @@ class InstagramDownloadError(Exception):
     """A safe, user-facing Instagram download failure."""
 
 
+def _iter_mp4_boxes(data: bytes):
+    """Yield MP4 box type and payload, rejecting malformed box boundaries."""
+    offset = 0
+    while offset + 8 <= len(data):
+        size, box_type = struct.unpack(">I4s", data[offset:offset + 8])
+        header_size = 8
+        if size == 1:
+            if offset + 16 > len(data):
+                return
+            size = struct.unpack(">Q", data[offset + 8:offset + 16])[0]
+            header_size = 16
+        elif size == 0:
+            size = len(data) - offset
+        if size < header_size or offset + size > len(data):
+            return
+        yield box_type, data[offset + header_size:offset + size]
+        offset += size
+
+
+def _has_audio_track(video_path: Path) -> bool:
+    """Inspect MP4 track metadata and return whether a sound track exists."""
+    try:
+        data = video_path.read_bytes()
+    except OSError:
+        return False
+
+    for box_type, moov_payload in _iter_mp4_boxes(data):
+        if box_type != b"moov":
+            continue
+        for child_type, trak_payload in _iter_mp4_boxes(moov_payload):
+            if child_type != b"trak":
+                continue
+            for mdia_type, mdia_payload in _iter_mp4_boxes(trak_payload):
+                if mdia_type != b"mdia":
+                    continue
+                for hdlr_type, hdlr_payload in _iter_mp4_boxes(mdia_payload):
+                    if hdlr_type == b"hdlr" and len(hdlr_payload) >= 12:
+                        if hdlr_payload[8:12] == b"soun":
+                            return True
+    return False
+
+
 def _validate_mp4(video_path: Path, temp_dir: str) -> Path:
     """Reject unexpected, empty, or oversized output files."""
     if video_path.is_symlink() or not video_path.is_file():
@@ -29,6 +72,8 @@ def _validate_mp4(video_path: Path, temp_dir: str) -> Path:
     size = video_path.stat().st_size
     if size <= 0 or size > MAX_DOWNLOAD_BYTES:
         raise InstagramDownloadError("The Reel is empty or exceeds the 100 MB limit.")
+    if not _has_audio_track(video_path):
+        raise InstagramDownloadError("The downloaded Reel does not contain an audio track.")
     return video_path
 
 
@@ -60,10 +105,10 @@ def _download_with_parthdl(shortcode: str, temp_dir: str) -> Path:
 
 
 def _download_with_ytdlp(shortcode: str, temp_dir: str) -> Path:
-    """Fallback that explicitly selects audio and video and muxes them to MP4."""
+    """Prefer a combined audio/video rendition; mux separate streams only as fallback."""
     output_template = str(Path(temp_dir) / "%(id)s.%(ext)s")
     options = {
-        "format": "bestvideo*+bestaudio/best[acodec!=none]",
+        "format": "best[acodec!=none]/bestvideo*+bestaudio",
         "merge_output_format": "mp4",
         "outtmpl": output_template,
         "max_filesize": MAX_DOWNLOAD_BYTES,
