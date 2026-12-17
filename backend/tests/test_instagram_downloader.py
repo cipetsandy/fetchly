@@ -1,4 +1,3 @@
-import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -28,14 +27,6 @@ class FakeResponse:
 
 
 class InstagramDownloaderTests(unittest.TestCase):
-    def setUp(self):
-        self.temp_patch = patch.object(
-            downloader.tempfile, "mkdtemp",
-            side_effect=lambda prefix: tempfile.mkdtemp(prefix=prefix)
-        )
-        self.temp_patch.start()
-        self.addCleanup(self.temp_patch.stop)
-
         self.loader = MagicMock()
         self.loader.context = SimpleNamespace(request_timeout=None, max_connection_attempts=None)
         self.post = SimpleNamespace(is_video=True, video_url="https://cdn.example/video.mp4")
