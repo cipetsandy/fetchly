@@ -34,7 +34,10 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements.txt
       - name: Compile backend modules
-        run: python -m compileall -q backend/app
+        run: python -m compileall -q backend/app backend/tests
+      - name: Run backend unit tests
+        working-directory: backend
+        run: python -m unittest discover -s tests -v
       - name: Verify API routes load
         working-directory: backend
         run: |
