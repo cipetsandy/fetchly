@@ -1,4 +1,5 @@
 import logging
+import os
 import re
 import struct
 import tempfile
@@ -146,7 +147,7 @@ def _is_anonymous_access_limited(*errors: Exception) -> bool:
 
 
 def download_public_reel(raw_url: str) -> tuple[Path, str]:
-    """Download one public Reel without login; prefer extractors that preserve audio."""
+    """Download one public Reel without login; use configured Cobalt as final fallback."""
     stage = "url_validation"
     temp_dir = None
     try:
@@ -168,33 +169,52 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
             raise InstagramDownloadError("The Instagram Reel link is not valid.")
 
         temp_dir = tempfile.mkdtemp(prefix="fetchly-instagram-")
+        errors = []
         stage = "parthdl_audio_download"
         try:
             video_path = _download_with_parthdl(shortcode, temp_dir)
             return video_path, temp_dir
-        except Exception as parthdl_error:
-            stage = "ytdlp_audio_fallback"
+        except Exception as exc:
+            errors.append(exc)
+
+        stage = "ytdlp_audio_fallback"
+        try:
+            video_path = _download_with_ytdlp(shortcode, temp_dir)
+            return video_path, temp_dir
+        except Exception as exc:
+            errors.append(exc)
+
+        cobalt_api_url = os.getenv("COBALT_API_URL", "").strip()
+        if cobalt_api_url:
+            stage = "cobalt_audio_fallback"
             try:
-                video_path = _download_with_ytdlp(shortcode, temp_dir)
-                return video_path, temp_dir
-            except Exception as ytdlp_error:
-                logger.error(
-                    "Instagram Reel download failed: stage=%s parthdl_exception=%s ytdlp_exception=%s",
-                    stage,
-                    type(parthdl_error).__name__,
-                    type(ytdlp_error).__name__,
+                from app.cobalt_client import download_with_cobalt
+                video_path = download_with_cobalt(
+                    shortcode,
+                    temp_dir,
+                    cobalt_api_url,
+                    os.getenv("COBALT_API_KEY"),
                 )
-                if _is_anonymous_access_limited(parthdl_error, ytdlp_error):
-                    message = (
-                        "Instagram is temporarily limiting anonymous downloads from Fetchly's server. "
-                        "Please try again later; Fetchly does not require or accept your Instagram login."
-                    )
-                else:
-                    message = (
-                        "Could not download this Reel with its audio. It may be private, unavailable, "
-                        "restricted, or temporarily rate-limited."
-                    )
-                raise InstagramDownloadError(message) from ytdlp_error
+                return video_path, temp_dir
+            except Exception as exc:
+                errors.append(exc)
+
+        logger.error(
+            "Instagram Reel download failed: stage=%s exception_types=%s",
+            stage,
+            ",".join(type(error).__name__ for error in errors),
+        )
+        if _is_anonymous_access_limited(*errors):
+            message = (
+                "Instagram is temporarily limiting anonymous downloads from Fetchly's server. "
+                "Please try again later; Fetchly does not require or accept your Instagram login."
+            )
+        else:
+            message = (
+                "Could not download this Reel with its audio. It may be private, unavailable, "
+                "restricted, or temporarily rate-limited."
+            )
+        raise InstagramDownloadError(message)
     except InstagramDownloadError:
         if temp_dir:
             import shutil
