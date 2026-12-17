@@ -82,6 +82,34 @@ class InstagramDownloaderTests(unittest.TestCase):
         self.assertEqual(returned_dir, temp_dir)
         fallback.assert_called_once_with("AbCd12345", temp_dir)
 
+    def test_parthdl_is_used_when_ytdlp_fails(self):
+        login_error = type("LoginRequiredException", (Exception,), {})
+        self.post_patch.stop()
+        self.post_patch = patch.object(
+            downloader.Post, "from_shortcode", side_effect=login_error("login required")
+        )
+        self.post_patch.start()
+        self.addCleanup(self.post_patch.stop)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video_path = Path(temp_dir) / "AbCd12345.mp4"
+            video_path.write_bytes(b"video")
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir):
+                with patch.object(
+                    downloader, "_download_with_ytdlp", side_effect=RuntimeError("blocked")
+                ) as ytdlp:
+                    with patch.object(
+                        downloader, "_download_with_parthdl", return_value=video_path
+                    ) as parthdl:
+                        path, returned_dir = downloader.download_public_reel(
+                            "https://www.instagram.com/reel/AbCd12345/"
+                        )
+
+        self.assertEqual(path, video_path)
+        self.assertEqual(returned_dir, temp_dir)
+        ytdlp.assert_called_once_with("AbCd12345", temp_dir)
+        parthdl.assert_called_once_with("AbCd12345", temp_dir)
+
     def test_rejects_content_length_over_limit(self):
         response = FakeResponse(
             [], {"Content-Length": str(downloader.MAX_DOWNLOAD_BYTES + 1)}
