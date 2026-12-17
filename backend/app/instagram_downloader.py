@@ -137,6 +137,14 @@ def _download_with_ytdlp(shortcode: str, temp_dir: str) -> Path:
     return _validate_mp4(video_path, temp_dir)
 
 
+def _is_anonymous_access_limited(*errors: Exception) -> bool:
+    """Identify common anonymous-access blocks without exposing provider details."""
+    indicators = ("rate-limit", "rate limit", "too many requests", "http error 429",
+                  "status code 429", "redirected to the login page")
+    combined = " ".join(str(error).lower() for error in errors)
+    return any(indicator in combined for indicator in indicators)
+
+
 def download_public_reel(raw_url: str) -> tuple[Path, str]:
     """Download one public Reel without login; prefer extractors that preserve audio."""
     stage = "url_validation"
@@ -176,9 +184,17 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
                     type(parthdl_error).__name__,
                     type(ytdlp_error).__name__,
                 )
-                raise InstagramDownloadError(
-                    "Could not download this Reel with its audio. It may be private, unavailable, restricted, or temporarily rate-limited."
-                ) from ytdlp_error
+                if _is_anonymous_access_limited(parthdl_error, ytdlp_error):
+                    message = (
+                        "Instagram is temporarily limiting anonymous downloads from Fetchly's server. "
+                        "Please try again later; Fetchly does not require or accept your Instagram login."
+                    )
+                else:
+                    message = (
+                        "Could not download this Reel with its audio. It may be private, unavailable, "
+                        "restricted, or temporarily rate-limited."
+                    )
+                raise InstagramDownloadError(message) from ytdlp_error
     except InstagramDownloadError:
         if temp_dir:
             import shutil
