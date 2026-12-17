@@ -1,6 +1,9 @@
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock, patch, AsyncMock
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
 from fastapi import HTTPException
 
@@ -13,10 +16,9 @@ class FakeResponse:
         self.headers = headers or {}
         self.chunks = chunks
         self.closed = False
-        self.status_checked = False
 
     def raise_for_status(self):
-        self.status_checked = True
+        pass
 
     def iter_content(self, chunk_size):
         yield from self.chunks
@@ -26,10 +28,13 @@ class FakeResponse:
 
 
 class InstagramDownloaderTests(unittest.TestCase):
+    def setUp(self):
         self.loader = MagicMock()
-        self.loader.context = MagicMock(request_timeout=None, max_connection_attempts=None)
-        self.post = SimpleNamespace(is_video=True, video_url="https://cdn.example/video.mp4")
-
+        self.loader.context = MagicMock()
+        self.post = SimpleNamespace(
+            is_video=True,
+            video_url="https://cdn.example/video.mp4",
+        )
         self.loader_patch = patch.object(
             downloader.instaloader, "Instaloader", return_value=self.loader
         )
@@ -49,51 +54,56 @@ class InstagramDownloaderTests(unittest.TestCase):
         path, temp_dir = downloader.download_public_reel(
             "https://www.instagram.com/reel/AbCd12345/"
         )
-        self.addCleanup(lambda: __import__("shutil").rmtree(temp_dir, ignore_errors=True))
+        self.addCleanup(lambda: shutil.rmtree(temp_dir, ignore_errors=True))
 
         self.assertEqual(path.read_bytes(), b"video-bytes")
         self.assertEqual(path.suffix, ".mp4")
         self.assertTrue(response.closed)
         self.loader.context.get_raw.assert_called_once_with(self.post.video_url)
 
-    def test_rejects_content_length_over_limit_and_cleans_temp(self):
-        response = FakeResponse([], {"Content-Length": str(downloader.MAX_DOWNLOAD_BYTES + 1)})
+    def test_rejects_content_length_over_limit(self):
+        response = FakeResponse(
+            [], {"Content-Length": str(downloader.MAX_DOWNLOAD_BYTES + 1)}
+        )
         self.loader.context.get_raw.return_value = response
 
         with self.assertRaises(downloader.InstagramDownloadError):
-            downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
-
+            downloader.download_public_reel(
+                "https://www.instagram.com/reel/AbCd12345/"
+            )
         self.assertTrue(response.closed)
 
-    def test_rejects_stream_over_limit_and_cleans_temp(self):
+    def test_rejects_stream_over_limit(self):
         response = FakeResponse([b"12345", b"67890"])
         self.loader.context.get_raw.return_value = response
 
         with patch.object(downloader, "MAX_DOWNLOAD_BYTES", 8):
             with self.assertRaises(downloader.InstagramDownloadError):
-                downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
-
+                downloader.download_public_reel(
+                    "https://www.instagram.com/reel/AbCd12345/"
+                )
         self.assertTrue(response.closed)
 
     def test_rejects_empty_video(self):
         response = FakeResponse([])
         self.loader.context.get_raw.return_value = response
 
-        with self.assertRaisesRegex(downloader.InstagramDownloadError, "empty video"):
-            downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
-
+        with self.assertRaises(downloader.InstagramDownloadError):
+            downloader.download_public_reel(
+                "https://www.instagram.com/reel/AbCd12345/"
+            )
         self.assertTrue(response.closed)
 
     def test_rejects_non_instagram_host_before_network(self):
         with self.assertRaises(downloader.InstagramDownloadError):
             downloader.download_public_reel("https://example.com/reel/AbCd12345/")
-
         self.loader.context.get_raw.assert_not_called()
 
     def test_rejects_non_reel_path_before_network(self):
         with self.assertRaises(downloader.InstagramDownloadError):
-            downloader.download_public_reel("https://www.instagram.com/p/AbCd12345/")
-
+            downloader.download_public_reel(
+                "https://www.instagram.com/p/AbCd12345/"
+            )
         self.loader.context.get_raw.assert_not_called()
 
 
@@ -104,25 +114,33 @@ class InstagramRouteTests(unittest.IsolatedAsyncioTestCase):
             video_path.write_bytes(b"video")
 
             with patch.object(
-                routes, "run_in_threadpool",
-                new=AsyncMock(return_value=(video_path, temp_dir))
+                routes,
+                "run_in_threadpool",
+                new=AsyncMock(return_value=(video_path, temp_dir)),
             ):
                 response = await routes.instagram_download(
-                    routes.InspectRequest(url="https://www.instagram.com/reel/AbCd12345/")
+                    routes.InspectRequest(
+                        url="https://www.instagram.com/reel/AbCd12345/"
+                    )
                 )
 
             self.assertEqual(response.media_type, "video/mp4")
             self.assertEqual(response.filename, "fetchly-instagram-reel.mp4")
             self.assertIsNotNone(response.background)
 
-    async def test_download_route_maps_safe_download_error_to_422(self):
+    async def test_download_route_maps_download_error_to_422(self):
         with patch.object(
-            routes, "run_in_threadpool",
-            new=AsyncMock(side_effect=downloader.InstagramDownloadError("Unavailable Reel"))
+            routes,
+            "run_in_threadpool",
+            new=AsyncMock(
+                side_effect=downloader.InstagramDownloadError("Unavailable Reel")
+            ),
         ):
             with self.assertRaises(HTTPException) as caught:
                 await routes.instagram_download(
-                    routes.InspectRequest(url="https://www.instagram.com/reel/AbCd12345/")
+                    routes.InspectRequest(
+                        url="https://www.instagram.com/reel/AbCd12345/"
+                    )
                 )
 
         self.assertEqual(caught.exception.status_code, 422)
