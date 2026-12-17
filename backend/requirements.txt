@@ -5,3 +5,4 @@ python-dotenv==1.0.1
 python-multipart==0.0.20
 Pillow==11.1.0
 instaloader>=4.14,<5
+yt-dlp>=2025.11.12,<2027
