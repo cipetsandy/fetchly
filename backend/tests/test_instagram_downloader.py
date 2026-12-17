@@ -61,6 +61,27 @@ class InstagramDownloaderTests(unittest.TestCase):
         self.assertTrue(response.closed)
         self.loader.context.get_raw.assert_called_once_with(self.post.video_url)
 
+    def test_login_required_uses_anonymous_ytdlp_fallback(self):
+        login_error = type("LoginRequiredException", (Exception,), {})
+        self.post_patch.stop()
+        self.post_patch = patch.object(
+            downloader.Post, "from_shortcode", side_effect=login_error("login required")
+        )
+        self.post_patch.start()
+        self.addCleanup(self.post_patch.stop)
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video_path = Path(temp_dir) / "AbCd12345.mp4"
+            video_path.write_bytes(b"video")
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir):
+                with patch.object(downloader, "_download_with_ytdlp", return_value=video_path) as fallback:
+                    path, returned_dir = downloader.download_public_reel(
+                        "https://www.instagram.com/reel/AbCd12345/"
+                    )
+        self.assertEqual(path, video_path)
+        self.assertEqual(returned_dir, temp_dir)
+        fallback.assert_called_once_with("AbCd12345", temp_dir)
+
     def test_rejects_content_length_over_limit(self):
         response = FakeResponse(
             [], {"Content-Length": str(downloader.MAX_DOWNLOAD_BYTES + 1)}
