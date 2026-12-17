@@ -12,6 +12,23 @@ class CobaltAPIError(Exception):
     """Safe Cobalt API integration error."""
 
 
+def _is_allowed_media_url(media_url: str, cobalt_host: str) -> bool:
+    """Allow only this configured Cobalt host or Instagram's media CDN."""
+    try:
+        parsed = urlsplit(media_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        return (
+            parsed.scheme == "https"
+            and bool(host)
+            and not parsed.username
+            and not parsed.password
+            and (host == cobalt_host or host.endswith(".cdninstagram.com"))
+            and not parsed.fragment
+        )
+    except ValueError:
+        return False
+
+
 def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None = None) -> dict:
     """Ask a configured Cobalt API to process a public Reel; do not fetch returned media."""
     parsed_api = urlsplit(api_url.strip())
@@ -41,7 +58,7 @@ def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None =
         "User-Agent": "Fetchly/0.3",
     }
     if api_token:
-        headers["Authorization"] = f"Bearer {api_token}"
+        headers["Authorization"] = f"Api-Key {api_token}"
 
     request = Request(
         api_url.rstrip("/") + "/",
@@ -70,15 +87,10 @@ def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None =
     status = payload.get("status")
     if status in {"tunnel", "redirect"}:
         media_url = payload.get("url")
-        parsed_media = urlsplit(media_url) if isinstance(media_url, str) else None
-        if (
-            not parsed_media
-            or parsed_media.scheme not in {"http", "https"}
-            or not parsed_media.hostname
-            or parsed_media.username
-            or parsed_media.password
+        if not isinstance(media_url, str) or not _is_allowed_media_url(
+            media_url, parsed_api.hostname.lower()
         ):
-            raise CobaltAPIError("Cobalt returned an invalid media URL.")
+            raise CobaltAPIError("Cobalt returned a media URL outside the allowed hosts.")
         return {"status": status, "url": media_url, "filename": payload.get("filename")}
 
     if status == "local-processing":
