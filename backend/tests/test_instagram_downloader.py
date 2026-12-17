@@ -100,6 +100,38 @@ class InstagramDownloaderTests(unittest.TestCase):
             self.assertEqual(returned_dir, temp_dir)
             ytdlp.assert_called_once_with("AbCd12345", temp_dir)
 
+    def test_identifies_common_anonymous_access_limits(self):
+        self.assertTrue(
+            downloader._is_anonymous_access_limited(
+                RuntimeError("HTTP Error 429: Too Many Requests"),
+                RuntimeError("redirected to the login page"),
+            )
+        )
+        self.assertFalse(
+            downloader._is_anonymous_access_limited(
+                RuntimeError("unsupported media format")
+            )
+        )
+
+    def test_rate_limit_returns_clear_no_login_message(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.object(
+                downloader.tempfile, "mkdtemp", return_value=temp_dir
+            ), patch.object(
+                downloader, "_download_with_parthdl",
+                side_effect=RuntimeError("HTTP Error 429: Too Many Requests")
+            ), patch.object(
+                downloader, "_download_with_ytdlp",
+                side_effect=RuntimeError("redirected to the login page")
+            ):
+                with self.assertRaises(downloader.InstagramDownloadError) as caught:
+                    downloader.download_public_reel(
+                        "https://www.instagram.com/reel/AbCd12345/"
+                    )
+
+            self.assertIn("limiting anonymous downloads", str(caught.exception))
+            self.assertIn("does not require", str(caught.exception))
+
     def test_does_not_return_silent_instaloader_direct_video_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch.object(
