@@ -1,4 +1,5 @@
 import shutil
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -11,11 +12,40 @@ from app import instagram_downloader as downloader
 from app import routes
 
 
+def make_mp4(with_audio=True):
+    def box(kind, payload):
+        return struct.pack(">I4s", len(payload) + 8, kind) + payload
+
+    tracks = []
+    if with_audio:
+        handler = b"\x00\x00\x00\x00" + b"\x00\x00\x00\x00" + b"soun" + b"\x00" * 12
+        tracks.append(box(b"trak", box(b"mdia", box(b"hdlr", handler))))
+    return box(b"ftyp", b"isom\x00\x00\x02\x00isom") + box(b"moov", b"".join(tracks))
+
+
 class InstagramDownloaderTests(unittest.TestCase):
+    def test_detects_audio_track_in_mp4(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            audio_file = Path(temp_dir) / "audio.mp4"
+            silent_file = Path(temp_dir) / "silent.mp4"
+            audio_file.write_bytes(make_mp4(with_audio=True))
+            silent_file.write_bytes(make_mp4(with_audio=False))
+            self.assertTrue(downloader._has_audio_track(audio_file))
+            self.assertFalse(downloader._has_audio_track(silent_file))
+
+    def test_rejects_valid_mp4_without_audio_track(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            silent_file = Path(temp_dir) / "silent.mp4"
+            silent_file.write_bytes(make_mp4(with_audio=False))
+            with self.assertRaisesRegex(
+                downloader.InstagramDownloadError, "does not contain an audio track"
+            ):
+                downloader._validate_mp4(silent_file, temp_dir)
+
     def test_parthdl_is_primary_audio_preserving_extractor(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "reel.mp4"
-            video_path.write_bytes(b"video-with-audio")
+            video_path.write_bytes(make_mp4(with_audio=True))
 
             fake_extractor = MagicMock()
             fake_extractor.get_info.return_value = {
@@ -33,7 +63,7 @@ class InstagramDownloaderTests(unittest.TestCase):
     def test_ytdlp_selects_audio_and_video_and_merges_mp4(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "AbCd12345.mp4"
-            video_path.write_bytes(b"merged-video-and-audio")
+            video_path.write_bytes(make_mp4(with_audio=True))
 
             fake_ydl = MagicMock()
             fake_ydl.__enter__.return_value = fake_ydl
@@ -47,13 +77,13 @@ class InstagramDownloaderTests(unittest.TestCase):
 
             self.assertEqual(result, video_path)
             options = youtube_dl.call_args.args[0]
-            self.assertEqual(options["format"], "bestvideo*+bestaudio/best[acodec!=none]")
+            self.assertEqual(options["format"], "best[acodec!=none]/bestvideo*+bestaudio")
             self.assertEqual(options["merge_output_format"], "mp4")
 
     def test_ytdlp_is_used_when_parthdl_fails(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "reel.mp4"
-            video_path.write_bytes(b"video-with-audio")
+            video_path.write_bytes(make_mp4(with_audio=True))
 
             with patch.object(
                 downloader.tempfile, "mkdtemp", return_value=temp_dir
@@ -111,7 +141,7 @@ class InstagramRouteTests(unittest.IsolatedAsyncioTestCase):
     async def test_download_route_returns_mp4_with_cleanup_task(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "sample.mp4"
-            video_path.write_bytes(b"video")
+            video_path.write_bytes(make_mp4(with_audio=True))
 
             with patch.object(
                 routes,
