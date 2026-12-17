@@ -239,7 +239,7 @@ class CobaltClientTests(unittest.TestCase):
         request = open_url.call_args.args[0]
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.get_header("Accept"), "application/json")
-        self.assertEqual(request.get_header("Authorization"), "Bearer test-token")
+        self.assertEqual(request.get_header("Authorization"), "Api-key test-token")
         body = json.loads(request.data.decode())
         self.assertEqual(body["downloadMode"], "auto")
         self.assertEqual(body["videoQuality"], "1080")
@@ -266,19 +266,39 @@ class CobaltClientTests(unittest.TestCase):
         import json
         from app import cobalt_client
 
+        for media_url in ("file:///etc/passwd", "https://127.0.0.1/private", "https://evil.example/video.mp4"):
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.__exit__.return_value = False
+            response.read.return_value = json.dumps({
+                "status": "redirect",
+                "url": media_url,
+            }).encode()
+            with patch("app.cobalt_client.urlopen", return_value=response):
+                with self.assertRaises(cobalt_client.CobaltAPIError):
+                    cobalt_client.request_cobalt_download(
+                        "https://www.instagram.com/reel/AbCd12345/",
+                        "https://cobalt.example",
+                    )
+
+    def test_accepts_instagram_media_cdn_redirect(self):
+        import json
+        from app import cobalt_client
+
         response = MagicMock()
         response.__enter__.return_value = response
         response.__exit__.return_value = False
         response.read.return_value = json.dumps({
             "status": "redirect",
-            "url": "file:///etc/passwd",
+            "url": "https://scontent-den2-1.cdninstagram.com/video.mp4?token=test",
+            "filename": "reel.mp4",
         }).encode()
         with patch("app.cobalt_client.urlopen", return_value=response):
-            with self.assertRaises(cobalt_client.CobaltAPIError):
-                cobalt_client.request_cobalt_download(
-                    "https://www.instagram.com/reel/AbCd12345/",
-                    "https://cobalt.example",
-                )
+            result = cobalt_client.request_cobalt_download(
+                "https://www.instagram.com/reel/AbCd12345/",
+                "https://cobalt.example",
+            )
+        self.assertEqual(result["status"], "redirect")
 
     def test_reports_picker_as_not_yet_supported(self):
         import json
