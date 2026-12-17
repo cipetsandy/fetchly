@@ -239,7 +239,7 @@ class CobaltClientTests(unittest.TestCase):
         request = open_url.call_args.args[0]
         self.assertEqual(request.get_method(), "POST")
         self.assertEqual(request.get_header("Accept"), "application/json")
-        self.assertEqual(request.get_header("Authorization"), "Api-key test-token")
+        self.assertEqual(request.get_header("Authorization"), "Api-Key test-token")
         body = json.loads(request.data.decode())
         self.assertEqual(body["downloadMode"], "auto")
         self.assertEqual(body["videoQuality"], "1080")
