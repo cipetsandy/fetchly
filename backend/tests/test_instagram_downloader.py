@@ -1,6 +1,5 @@
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock, patch, AsyncMock
 
 from fastapi import HTTPException
@@ -28,7 +27,7 @@ class FakeResponse:
 
 class InstagramDownloaderTests(unittest.TestCase):
         self.loader = MagicMock()
-        self.loader.context = SimpleNamespace(request_timeout=None, max_connection_attempts=None)
+        self.loader.context = MagicMock(request_timeout=None, max_connection_attempts=None)
         self.post = SimpleNamespace(is_video=True, video_url="https://cdn.example/video.mp4")
 
         self.loader_patch = patch.object(
