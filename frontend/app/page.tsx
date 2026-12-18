@@ -202,7 +202,7 @@ export default function Home() {
             <strong>{result.platform ? result.platform + " link identified" : "Link checked"}</strong>
             {result.content_type && result.content_type !== "unknown" && <p>Detected type: <b>{result.content_type.replaceAll("_", " ")}</b></p>}
             <p>{result.message}</p>
-            {result.download_available === false && result.supported_platform && <p className="availability">This content type is not included in the current MVP. Public Reels and /p/ posts are supported where Instagram permits anonymous access.</p>}
+            {result.download_available === false && result.media_download_available === false && result.supported_platform && <p className="availability">This content type is not included in the current MVP. Public Reels and /p/ posts are supported where Instagram permits anonymous access.</p>}
             {result.download_available && selectedCategory === "reels" && <button type="button" className="download-action" onClick={handleDownload} disabled={isDownloading}>{isDownloading ? "Preparing download..." : "Download Reel"} <Download size={17} /></button>}
             {result.media_download_available && selectedCategory === "photo" && <button type="button" className="download-action" onClick={handleMediaDownload} disabled={isDownloading}>{isDownloading ? "Preparing ZIP..." : "Download Photos / Carousel"} <Download size={17} /></button>}
             {downloadError && <p className="availability" role="alert">{downloadError}</p>}
