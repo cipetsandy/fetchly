@@ -69,16 +69,16 @@ def _validate_post_url(raw_url: str) -> str:
 
 
 def _extension(media_type: str, content_type: str, data: bytes) -> str:
-    mime = content_type.split(";", 1)[0].strip().lower()
-    if data.startswith(b"\\xff\\xd8\\xff") or mime == "image/jpeg":
+    # Trust file signatures rather than Content-Type headers from remote hosts.
+    if data.startswith(b"\\xff\\xd8\\xff"):
         return ".jpg"
-    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n") or mime == "image/png":
+    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
         return ".png"
-    if data.startswith(b"RIFF") and data[8:12] == b"WEBP" or mime == "image/webp":
+    if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
         return ".webp"
-    if data[4:8] == b"ftyp" or mime in {"video/mp4", "application/mp4"}:
+    if data[4:8] == b"ftyp":
         return ".mp4"
-    if media_type == "gif" and (data.startswith(b"GIF87a") or data.startswith(b"GIF89a")):
+    if data.startswith((b"GIF87a", b"GIF89a")):
         return ".gif"
     raise InstagramMediaError("Instagram returned an unsupported or invalid media file.")
 
