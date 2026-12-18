@@ -24,8 +24,8 @@ class CobaltPickerResponseTests(unittest.TestCase):
         payload = {
             "status": "picker",
             "picker": [
-                {"type": "photo", "url": "https://cdninstagram.com/photo.jpg"},
-                {"type": "video", "url": "https://cdninstagram.com/video.mp4"},
+                {"type": "photo", "url": "https://scontent.cdninstagram.com/photo.jpg"},
+                {"type": "video", "url": "https://scontent.cdninstagram.com/video.mp4"},
             ],
         }
         with patch("app.cobalt_client.urlopen", return_value=FakeResponse(payload)):
@@ -35,19 +35,17 @@ class CobaltPickerResponseTests(unittest.TestCase):
             )
 
         self.assertEqual(result["status"], "picker")
-        self.assertEqual(result["url"], "https://cdninstagram.com/video.mp4")
+        self.assertEqual(result["url"], "https://scontent.cdninstagram.com/video.mp4")
 
     def test_rejects_picker_without_video_instead_of_using_preview_photo(self):
         payload = {
             "status": "picker",
             "picker": [
-                {"type": "photo", "url": "https://cdninstagram.com/preview.jpg"},
+                {"type": "photo", "url": "https://scontent.cdninstagram.com/preview.jpg"},
             ],
         }
         with patch("app.cobalt_client.urlopen", return_value=FakeResponse(payload)):
-            with self.assertRaisesRegex(
-                CobaltAPIError, "no playable video item"
-            ):
+            with self.assertRaisesRegex(CobaltAPIError, "no playable video item"):
                 request_cobalt_download(
                     "https://www.instagram.com/reel/AbCd12345/",
                     "https://cobalt.example",
@@ -61,9 +59,7 @@ class CobaltPickerResponseTests(unittest.TestCase):
             ],
         }
         with patch("app.cobalt_client.urlopen", return_value=FakeResponse(payload)):
-            with self.assertRaisesRegex(
-                CobaltAPIError, "no playable video item"
-            ):
+            with self.assertRaisesRegex(CobaltAPIError, "no playable video item"):
                 request_cobalt_download(
                     "https://www.instagram.com/reel/AbCd12345/",
                     "https://cobalt.example",
