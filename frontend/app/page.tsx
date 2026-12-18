@@ -1,17 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowRight, Download, Image as ImageIcon, Link2, Play, ShieldCheck, UserRound, Layers, CircleHelp } from "lucide-react";
+import { ArrowRight, Download, Image as ImageIcon, Link2, ShieldCheck } from "lucide-react";
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "");
 
 const categories = [
-  { name: "Video", detail: "Video links and media tools", icon: Play, id: "video" },
-  { name: "Reels", detail: "Instagram Reels link checker", icon: Download, id: "reels" },
-  { name: "Photo", detail: "Photo and post link checker", icon: ImageIcon, id: "photo" },
-  { name: "DP", detail: "Profile link tools", icon: UserRound, id: "dp" },
-  { name: "Stories", detail: "Story link information", icon: Layers, id: "stories" },
-  { name: "Highlights", detail: "Highlight link information", icon: CircleHelp, id: "highlights" },
+  { name: "Reels", detail: "Download public Instagram Reels", icon: Download, id: "reels" },
+  { name: "Photos & Carousels", detail: "Download public post images and carousel items", icon: ImageIcon, id: "photo" },
 ];
 
 type InspectResult = {
@@ -22,6 +18,7 @@ type InspectResult = {
   message: string;
   content_type?: string;
   download_available?: boolean;
+  media_download_available?: boolean;
 };
 
 export default function Home() {
@@ -75,6 +72,12 @@ export default function Home() {
         throw new Error(detail);
       }
       const inspected = data as InspectResult;
+      const expectedType = selectedCategory === "photo" ? "post" : "reel";
+      if (inspected.platform === "Instagram" && inspected.content_type && inspected.content_type !== expectedType) {
+        throw new Error(selectedCategory === "photo"
+          ? "Photo & Carousel mode needs an Instagram /p/ post link."
+          : "Reels mode needs an Instagram /reel/ link.");
+      }
       setResult(inspected);
 
       if (
@@ -135,6 +138,38 @@ export default function Home() {
     }
   }
 
+  async function handleMediaDownload() {
+    const submittedUrl = url.trim();
+    if (!API_BASE_URL || !submittedUrl) return;
+    setIsDownloading(true);
+    setDownloadError("");
+    try {
+      const response = await fetch(API_BASE_URL + "/api/v1/instagram/media-download", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: submittedUrl }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(typeof data.detail === "string" ? data.detail : "Photo or carousel download failed.");
+      }
+      const fileBlob = await response.blob();
+      if (!fileBlob.size) throw new Error("Instagram returned an empty media archive.");
+      const objectUrl = URL.createObjectURL(fileBlob);
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = "fetchly-instagram-media.zip";
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "Media download failed. Please try again.");
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
   return (
     <main>
       <header className="topbar">
@@ -145,7 +180,7 @@ export default function Home() {
       <section className="hero">
         <div className="eyebrow"><span className="pulse" /> YOUR EVERYDAY MEDIA TOOL</div>
         <h1>Instagram Media<br /><span>Downloader</span></h1>
-        <p className="hero-copy">Check Instagram links and try downloading public Reels you own or have permission to use. Access can still depend on Instagram availability and rate limits.</p>
+        <p className="hero-copy">Download public Instagram Reels, photos and carousel items that you own or have permission to use. Access can still depend on Instagram availability and rate limits.</p>
         <div className="hero-category-picker" aria-label="Choose media type">
           <span className="picker-label">CHOOSE MEDIA TYPE</span>
           <div className="hero-category-grid">
@@ -167,8 +202,9 @@ export default function Home() {
             <strong>{result.platform ? result.platform + " link identified" : "Link checked"}</strong>
             {result.content_type && result.content_type !== "unknown" && <p>Detected type: <b>{result.content_type.replaceAll("_", " ")}</b></p>}
             <p>{result.message}</p>
-            {result.download_available === false && result.supported_platform && <p className="availability">Downloads are not enabled for this content type yet. Public Reel downloads are available to try where Instagram permits access.</p>}
-            {result.download_available && <button type="button" className="download-action" onClick={handleDownload} disabled={isDownloading}>{isDownloading ? "Preparing download..." : "Download Reel"} <Download size={17} /></button>}
+            {result.download_available === false && result.media_download_available === false && result.supported_platform && <p className="availability">This content type is not included in the current MVP. Public Reels and /p/ posts are supported where Instagram permits anonymous access.</p>}
+            {result.download_available && selectedCategory === "reels" && <button type="button" className="download-action" onClick={handleDownload} disabled={isDownloading}>{isDownloading ? "Preparing download..." : "Download Reel"} <Download size={17} /></button>}
+            {result.media_download_available && selectedCategory === "photo" && <button type="button" className="download-action" onClick={handleMediaDownload} disabled={isDownloading}>{isDownloading ? "Preparing ZIP..." : "Download Photos / Carousel"} <Download size={17} /></button>}
             {downloadError && <p className="availability" role="alert">{downloadError}</p>}
             {previewError && <p className="availability">{previewError}</p>}
             {previewUrl && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" src={previewUrl} loading="lazy" allow="clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", maxWidth: 540, height: 720, border: 0, borderRadius: 12, background: "#fff" }} /></div>}
@@ -178,7 +214,7 @@ export default function Home() {
       </section>
 
       <section className="category-section" id="categories">
-        <div className="section-heading"><div><span className="section-kicker">DISCOVER MORE</span><h2>Choose what you want to explore</h2></div><span className="coming-soon">TOOLS IN DEVELOPMENT</span></div>
+        <div className="section-heading"><div><span className="section-kicker">DISCOVER MORE</span><h2>Choose what you want to explore</h2></div><span className="coming-soon">MVP TOOLS</span></div>
         <div className="category-grid">
           {categories.map((item) => { const Icon = item.icon; return (
             <a className="category-card" href={"#"+item.id} key={item.id}>
@@ -207,8 +243,8 @@ export default function Home() {
       <section className="content-section faq-section" id="faq">
         <span className="section-kicker">NEED TO KNOW</span>
         <h2>Frequently asked questions</h2>
-        <details><summary>Is Fetchly's Instagram downloader fully available?</summary><p>Public video Reels have a download option where Instagram permits anonymous access. It does not support private content, Stories, Highlights or every public Reel; access may be limited by Instagram.</p></details>
-        <details><summary>Which Instagram links can I check?</summary><p>The checker can recognize common profile, post, Reel, story and highlight URL patterns. Recognition does not guarantee that media can be accessed or downloaded.</p></details>
+        <details><summary>Is Fetchly's Instagram downloader fully available?</summary><p>Public Reels and /p/ posts have download options where the configured media service can access the content anonymously. Private content, Stories and Highlights are not supported; access may be limited by Instagram.</p></details>
+        <details><summary>Which Instagram links can I check?</summary><p>The MVP supports public Instagram /reel/ and /p/ links. Recognition does not guarantee that media can be accessed or downloaded.</p></details>
         <details><summary>Can I use Fetchly for private accounts?</summary><p>No. Fetchly is not designed to bypass private account settings, login requirements or other platform restrictions.</p></details>
         <details><summary>Can I download any public Instagram content?</summary><p>Not necessarily. Public visibility alone does not grant download rights. Use content you own or have permission to use, and follow the platform's terms.</p></details>
       </section>
