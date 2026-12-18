@@ -46,17 +46,14 @@ class InstagramDownloaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "reel.mp4"
             video_path.write_bytes(make_mp4(with_audio=True))
-
             fake_extractor = MagicMock()
             fake_extractor.get_info.return_value = {
                 "entries": [{"kind": "video", "formats": [{"url": "https://cdn.example/reel"}]}]
             }
             fake_extractor.download.return_value = str(video_path)
             fake_module = SimpleNamespace(InstagramDownloader=MagicMock(return_value=fake_extractor))
-
             with patch.dict("sys.modules", {"parth_dl": fake_module}):
                 result = downloader._download_with_parthdl("AbCd12345", temp_dir)
-
             self.assertEqual(result, video_path)
             fake_extractor.download.assert_called_once()
 
@@ -64,17 +61,12 @@ class InstagramDownloaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "AbCd12345.mp4"
             video_path.write_bytes(make_mp4(with_audio=True))
-
             fake_ydl = MagicMock()
             fake_ydl.__enter__.return_value = fake_ydl
             fake_ydl.__exit__.return_value = False
             fake_ydl.extract_info.return_value = {"filepath": str(video_path)}
-
-            with patch.object(
-                downloader.yt_dlp, "YoutubeDL", return_value=fake_ydl
-            ) as youtube_dl:
+            with patch.object(downloader.yt_dlp, "YoutubeDL", return_value=fake_ydl) as youtube_dl:
                 result = downloader._download_with_ytdlp("AbCd12345", temp_dir)
-
             self.assertEqual(result, video_path)
             options = youtube_dl.call_args.args[0]
             self.assertEqual(options["format"], "best[acodec!=none]/bestvideo*+bestaudio")
@@ -84,68 +76,38 @@ class InstagramDownloaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "reel.mp4"
             video_path.write_bytes(make_mp4(with_audio=True))
-
-            with patch.object(
-                downloader.tempfile, "mkdtemp", return_value=temp_dir
-            ), patch.object(
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), patch.object(
                 downloader, "_download_with_parthdl", side_effect=RuntimeError("extractor unavailable")
-            ), patch.object(
-                downloader, "_download_with_ytdlp", return_value=video_path
-            ) as ytdlp:
-                result, returned_dir = downloader.download_public_reel(
-                    "https://www.instagram.com/reel/AbCd12345/"
-                )
-
+            ), patch.object(downloader, "_download_with_ytdlp", return_value=video_path) as ytdlp:
+                result, returned_dir = downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
             self.assertEqual(result, video_path)
             self.assertEqual(returned_dir, temp_dir)
             ytdlp.assert_called_once_with("AbCd12345", temp_dir)
 
     def test_identifies_common_anonymous_access_limits(self):
-        self.assertTrue(
-            downloader._is_anonymous_access_limited(
-                RuntimeError("HTTP Error 429: Too Many Requests"),
-                RuntimeError("redirected to the login page"),
-            )
-        )
-        self.assertFalse(
-            downloader._is_anonymous_access_limited(
-                RuntimeError("unsupported media format")
-            )
-        )
+        self.assertTrue(downloader._is_anonymous_access_limited(
+            RuntimeError("HTTP Error 429: Too Many Requests"),
+            RuntimeError("redirected to the login page"),
+        ))
+        self.assertFalse(downloader._is_anonymous_access_limited(RuntimeError("unsupported media format")))
 
     def test_rate_limit_returns_clear_no_login_message(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            with patch.object(
-                downloader.tempfile, "mkdtemp", return_value=temp_dir
-            ), patch.object(
-                downloader, "_download_with_parthdl",
-                side_effect=RuntimeError("HTTP Error 429: Too Many Requests")
-            ), patch.object(
-                downloader, "_download_with_ytdlp",
-                side_effect=RuntimeError("redirected to the login page")
-            ):
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), patch.object(
+                downloader, "_download_with_parthdl", side_effect=RuntimeError("HTTP Error 429: Too Many Requests")
+            ), patch.object(downloader, "_download_with_ytdlp", side_effect=RuntimeError("redirected to the login page")):
                 with self.assertRaises(downloader.InstagramDownloadError) as caught:
-                    downloader.download_public_reel(
-                        "https://www.instagram.com/reel/AbCd12345/"
-                    )
-
+                    downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
             self.assertIn("limiting anonymous downloads", str(caught.exception))
             self.assertIn("does not require", str(caught.exception))
 
     def test_does_not_return_silent_instaloader_direct_video_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:
-            with patch.object(
-                downloader.tempfile, "mkdtemp", return_value=temp_dir
-            ), patch.object(
+            with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), patch.object(
                 downloader, "_download_with_parthdl", side_effect=RuntimeError("failed")
-            ), patch.object(
-                downloader, "_download_with_ytdlp", side_effect=RuntimeError("failed")
-            ):
+            ), patch.object(downloader, "_download_with_ytdlp", side_effect=RuntimeError("failed")):
                 with self.assertRaises(downloader.InstagramDownloadError) as caught:
-                    downloader.download_public_reel(
-                        "https://www.instagram.com/reel/AbCd12345/"
-                    )
-
+                    downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
             self.assertIn("with its audio", str(caught.exception))
 
     def test_rejects_non_instagram_host_before_extraction(self):
@@ -174,67 +136,41 @@ class InstagramRouteTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             video_path = Path(temp_dir) / "sample.mp4"
             video_path.write_bytes(make_mp4(with_audio=True))
-
-            with patch.object(
-                routes,
-                "run_in_threadpool",
-                new=AsyncMock(return_value=(video_path, temp_dir)),
-            ):
+            with patch.object(routes, "run_in_threadpool", new=AsyncMock(return_value=(video_path, temp_dir))):
                 response = await routes.instagram_download(
-                    routes.InspectRequest(
-                        url="https://www.instagram.com/reel/AbCd12345/"
-                    )
+                    routes.InspectRequest(url="https://www.instagram.com/reel/AbCd12345/")
                 )
-
             self.assertEqual(response.media_type, "video/mp4")
             self.assertEqual(response.filename, "fetchly-instagram-reel.mp4")
             self.assertIsNotNone(response.background)
 
     async def test_download_route_maps_download_error_to_422(self):
-        with patch.object(
-            routes,
-            "run_in_threadpool",
-            new=AsyncMock(
-                side_effect=downloader.InstagramDownloadError("Unavailable Reel")
-            ),
-        ):
+        with patch.object(routes, "run_in_threadpool", new=AsyncMock(
+            side_effect=downloader.InstagramDownloadError("Unavailable Reel")
+        )):
             with self.assertRaises(HTTPException) as caught:
                 await routes.instagram_download(
-                    routes.InspectRequest(
-                        url="https://www.instagram.com/reel/AbCd12345/"
-                    )
+                    routes.InspectRequest(url="https://www.instagram.com/reel/AbCd12345/")
                 )
-
         self.assertEqual(caught.exception.status_code, 422)
         self.assertEqual(caught.exception.detail, "Unavailable Reel")
-
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 class CobaltClientTests(unittest.TestCase):
     def test_posts_audio_video_request_and_parses_tunnel_response(self):
         import json
-
         response = MagicMock()
         response.__enter__.return_value = response
         response.__exit__.return_value = False
         response.read.return_value = json.dumps({
-            "status": "tunnel",
-            "url": "https://cobalt.example/tunnel?id=abc",
-            "filename": "reel.mp4",
+            "status": "tunnel", "url": "https://cobalt.example/tunnel?id=abc", "filename": "reel.mp4",
         }).encode()
-
         with patch.object(downloader, "logger"):
             with patch("app.cobalt_client.urlopen", return_value=response) as open_url:
                 from app import cobalt_client
                 result = cobalt_client.request_cobalt_download(
-                    "https://www.instagram.com/reel/AbCd12345/",
-                    "https://cobalt.example",
-                    "test-token",
+                    "https://www.instagram.com/reel/AbCd12345/", "https://cobalt.example", "test-token"
                 )
-
         self.assertEqual(result["status"], "tunnel")
         request = open_url.call_args.args[0]
         self.assertEqual(request.get_method(), "POST")
@@ -247,44 +183,30 @@ class CobaltClientTests(unittest.TestCase):
     def test_rejects_non_https_cobalt_api(self):
         from app import cobalt_client
         with self.assertRaises(cobalt_client.CobaltAPIError):
-            cobalt_client.request_cobalt_download(
-                "https://www.instagram.com/reel/AbCd12345/",
-                "http://cobalt.example",
-            )
+            cobalt_client.request_cobalt_download("https://www.instagram.com/reel/AbCd12345/", "http://cobalt.example")
 
     def test_rejects_non_instagram_reel_before_network_request(self):
         from app import cobalt_client
         with patch("app.cobalt_client.urlopen") as open_url:
             with self.assertRaises(cobalt_client.CobaltAPIError):
-                cobalt_client.request_cobalt_download(
-                    "https://example.com/reel/AbCd12345/",
-                    "https://cobalt.example",
-                )
+                cobalt_client.request_cobalt_download("https://example.com/reel/AbCd12345/", "https://cobalt.example")
         open_url.assert_not_called()
 
     def test_rejects_invalid_media_url_from_cobalt(self):
         import json
         from app import cobalt_client
-
         for media_url in ("file:///etc/passwd", "https://127.0.0.1/private", "https://evil.example/video.mp4"):
             response = MagicMock()
             response.__enter__.return_value = response
             response.__exit__.return_value = False
-            response.read.return_value = json.dumps({
-                "status": "redirect",
-                "url": media_url,
-            }).encode()
+            response.read.return_value = json.dumps({"status": "redirect", "url": media_url}).encode()
             with patch("app.cobalt_client.urlopen", return_value=response):
                 with self.assertRaises(cobalt_client.CobaltAPIError):
-                    cobalt_client.request_cobalt_download(
-                        "https://www.instagram.com/reel/AbCd12345/",
-                        "https://cobalt.example",
-                    )
+                    cobalt_client.request_cobalt_download("https://www.instagram.com/reel/AbCd12345/", "https://cobalt.example")
 
     def test_accepts_instagram_media_cdn_redirect(self):
         import json
         from app import cobalt_client
-
         response = MagicMock()
         response.__enter__.return_value = response
         response.__exit__.return_value = False
@@ -294,26 +216,19 @@ class CobaltClientTests(unittest.TestCase):
             "filename": "reel.mp4",
         }).encode()
         with patch("app.cobalt_client.urlopen", return_value=response):
-            result = cobalt_client.request_cobalt_download(
-                "https://www.instagram.com/reel/AbCd12345/",
-                "https://cobalt.example",
-            )
+            result = cobalt_client.request_cobalt_download("https://www.instagram.com/reel/AbCd12345/", "https://cobalt.example")
         self.assertEqual(result["status"], "redirect")
 
-    def test_reports_picker_as_not_yet_supported(self):
+    def test_reports_picker_without_playable_video(self):
         import json
         from app import cobalt_client
-
         response = MagicMock()
         response.__enter__.return_value = response
         response.__exit__.return_value = False
         response.read.return_value = json.dumps({"status": "picker", "picker": []}).encode()
         with patch("app.cobalt_client.urlopen", return_value=response):
-            with self.assertRaisesRegex(cobalt_client.CobaltAPIError, "multiple media items"):
-                cobalt_client.request_cobalt_download(
-                    "https://www.instagram.com/reel/AbCd12345/",
-                    "https://cobalt.example",
-                )
+            with self.assertRaisesRegex(cobalt_client.CobaltAPIError, "no playable video item"):
+                cobalt_client.request_cobalt_download("https://www.instagram.com/reel/AbCd12345/", "https://cobalt.example")
 
 
 class CobaltFallbackIntegrationTests(unittest.TestCase):
@@ -326,14 +241,10 @@ class CobaltFallbackIntegrationTests(unittest.TestCase):
                  patch.object(downloader, "_download_with_ytdlp", side_effect=RuntimeError("blocked")), \
                  patch.dict("os.environ", {"COBALT_API_URL": "https://cobalt.example", "COBALT_API_KEY": "private-test-key"}), \
                  patch("app.cobalt_client.download_with_cobalt", return_value=video_path) as cobalt:
-                result, returned_dir = downloader.download_public_reel(
-                    "https://www.instagram.com/reel/AbCd12345/"
-                )
+                result, returned_dir = downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
             self.assertEqual(result, video_path)
             self.assertEqual(returned_dir, temp_dir)
-            cobalt.assert_called_once_with(
-                "AbCd12345", temp_dir, "https://cobalt.example", "private-test-key"
-            )
+            cobalt.assert_called_once_with("AbCd12345", temp_dir, "https://cobalt.example", "private-test-key")
 
     def test_cobalt_is_skipped_when_not_configured(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -343,9 +254,7 @@ class CobaltFallbackIntegrationTests(unittest.TestCase):
                  patch.dict("os.environ", {}, clear=True), \
                  patch("app.cobalt_client.download_with_cobalt") as cobalt:
                 with self.assertRaises(downloader.InstagramDownloadError):
-                    downloader.download_public_reel(
-                        "https://www.instagram.com/reel/AbCd12345/"
-                    )
+                    downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
             cobalt.assert_not_called()
 
     def test_cobalt_download_rejects_image_preview_and_does_not_return_it(self):
@@ -360,12 +269,13 @@ class CobaltFallbackIntegrationTests(unittest.TestCase):
         opener.open.return_value = response
         with tempfile.TemporaryDirectory() as temp_dir, \
              patch.object(cobalt_client, "request_cobalt_download", return_value={
-                 "status": "tunnel",
-                 "url": "https://cobalt.example/tunnel?id=abc",
+                 "status": "tunnel", "url": "https://cobalt.example/tunnel?id=abc",
              }), \
              patch.object(cobalt_client, "build_opener", return_value=opener):
             with self.assertRaises(cobalt_client.CobaltAPIError):
-                cobalt_client.download_with_cobalt(
-                    "AbCd12345", temp_dir, "https://cobalt.example", "token"
-                )
+                cobalt_client.download_with_cobalt("AbCd12345", temp_dir, "https://cobalt.example", "token")
             self.assertFalse((Path(temp_dir) / "AbCd12345.mp4").exists())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

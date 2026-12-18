@@ -42,7 +42,7 @@ class _SafeMediaRedirectHandler(HTTPRedirectHandler):
 
 
 def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None = None) -> dict:
-    """Request processing of one public Instagram Reel."""
+    """Request a playable video for one public Instagram Reel."""
     parsed_api = urlsplit(api_url.strip())
     if (
         parsed_api.scheme != "https" or not parsed_api.hostname
@@ -91,7 +91,24 @@ def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None =
 
     if not isinstance(payload, dict):
         raise CobaltAPIError("Cobalt returned an unsupported response.")
+
     status = payload.get("status")
+    if status == "picker":
+        # Cobalt can return a picker for posts containing multiple media items.
+        # A Reel downloader must select an actual video, never a preview/photo.
+        picker = payload.get("picker")
+        if not isinstance(picker, list):
+            raise CobaltAPIError("Cobalt returned an invalid media picker for this Reel.")
+        video_items = [
+            item for item in picker
+            if isinstance(item, dict) and item.get("type") == "video"
+            and isinstance(item.get("url"), str)
+        ]
+        for item in video_items:
+            if _is_allowed_media_url(item["url"], parsed_api.hostname.lower()):
+                return {"status": "picker", "url": item["url"], "filename": None}
+        raise CobaltAPIError("Cobalt returned no playable video item for this Reel.")
+
     if status in {"tunnel", "redirect"}:
         media_url = payload.get("url")
         if not isinstance(media_url, str) or not _is_allowed_media_url(
@@ -101,8 +118,6 @@ def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None =
         return {"status": status, "url": media_url, "filename": payload.get("filename")}
     if status == "local-processing":
         raise CobaltAPIError("Cobalt could not provide a direct media file for this Reel.")
-    if status == "picker":
-        raise CobaltAPIError("Cobalt returned multiple media items; picker handling is not implemented.")
     if status == "error":
         raise CobaltAPIError("Cobalt could not process this public Reel.")
     raise CobaltAPIError("Cobalt returned an unsupported response status.")
