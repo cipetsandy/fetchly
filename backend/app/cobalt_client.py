@@ -83,9 +83,21 @@ def request_cobalt_download(reel_url: str, api_url: str, api_token: str | None =
         with urlopen(request, timeout=25) as response:
             payload = json.loads(response.read(256_000).decode("utf-8"))
     except HTTPError as exc:
+        # Keep diagnostics deliberately narrow: never log response bodies, URLs,
+        # request headers, API keys, or provider-supplied free-form messages.
+        provider_code = None
+        try:
+            error_payload = json.loads(exc.read(64_000).decode("utf-8"))
+            error_obj = error_payload.get("error") if isinstance(error_payload, dict) else None
+            candidate = error_obj.get("code") if isinstance(error_obj, dict) else None
+            if isinstance(candidate, str) and candidate.replace("_", "").replace("-", "").isalnum():
+                provider_code = candidate[:64]
+        except (ValueError, UnicodeDecodeError, AttributeError):
+            pass
         if exc.code == 429:
-            raise CobaltAPIError("The configured Cobalt service is rate-limited.") from exc
-        raise CobaltAPIError("The configured Cobalt service rejected the request.") from exc
+            raise CobaltAPIError("The configured Cobalt service is rate-limited (HTTP 429).") from exc
+        suffix = f" (HTTP {exc.code}" + (f", code={provider_code}" if provider_code else "") + ")"
+        raise CobaltAPIError("The configured Cobalt service rejected the request" + suffix + ".") from exc
     except (URLError, TimeoutError, ValueError, UnicodeDecodeError) as exc:
         raise CobaltAPIError("The configured Cobalt service is temporarily unavailable.") from exc
 
