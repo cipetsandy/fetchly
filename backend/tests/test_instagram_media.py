@@ -47,37 +47,48 @@ class InstagramMediaValidationTests(unittest.TestCase):
             _extension("unknown", "text/html", b"<html>")
 
     def test_picker_response_is_downloaded_and_zipped(self):
-        api_response = MagicMock()
-        api_response.__enter__.return_value = api_response
-        api_response.__exit__.return_value = False
-        api_response.read.return_value = json.dumps({
+        class FakeResponse:
+            def __init__(self, body, url, content_type="application/json"):
+                self.body = body
+                self.url = url
+                self.headers = {"Content-Type": content_type}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def geturl(self):
+                return self.url
+
+            def read(self, size=-1):
+                if not self.body:
+                    return b""
+                chunk, self.body = self.body, b""
+                return chunk
+
+        picker = {
             "status": "picker",
             "picker": [
                 {"type": "photo", "url": "https://cobalt.example/tunnel?id=photo"},
                 {"type": "video", "url": "https://cobalt.example/tunnel?id=video"},
             ],
-        }).encode()
+        }
 
-        def fake_open(request, timeout=30):
-            if request.full_url.startswith("https://cobalt.example/"):
-                return api_response
-            response = MagicMock()
-            response.__enter__.return_value = response
-            response.__exit__.return_value = False
-            response.geturl.return_value = request.full_url
+        def api_open(request, timeout=30):
+            return FakeResponse(json.dumps(picker).encode(), "https://cobalt.example/")
+
+        def media_open(request, timeout=30):
             if "photo" in request.full_url:
-                response.headers = {"Content-Type": "image/jpeg"}
-                response.read.side_effect = [b"\xff\xd8\xffphoto", b""]
-            else:
-                response.headers = {"Content-Type": "video/mp4"}
-                response.read.side_effect = [b"0000ftypvideo", b""]
-            return response
+                return FakeResponse(bytes.fromhex("ffd8ff") + b"photo", request.full_url, "image/jpeg")
+            return FakeResponse(b"0000ftypvideo", request.full_url, "video/mp4")
 
-        with tempfile.TemporaryDirectory() as temp_dir, \
-             patch("app.instagram_media.urlopen", return_value=api_response), \
+        with tempfile.TemporaryDirectory() as temp_dir, \\
+             patch("app.instagram_media.urlopen", side_effect=api_open), \\
              patch("app.instagram_media.build_opener") as build_opener:
             opener = MagicMock()
-            opener.open.side_effect = lambda request, timeout=30: fake_open(request, timeout)
+            opener.open.side_effect = media_open
             build_opener.return_value = opener
             archive_path, count = download_instagram_post_media(
                 "https://www.instagram.com/p/AbCd12345/",
