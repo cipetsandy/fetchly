@@ -14,8 +14,8 @@ from pydantic import BaseModel, Field
 from app.instagram_downloader import InstagramDownloadError, download_public_reel
 from app.instagram_media import InstagramMediaError, download_instagram_post_media
 import os
-
 import shutil
+import tempfile
 
 router = APIRouter(tags=["media"])
 
@@ -219,7 +219,7 @@ async def instagram_media_download(payload: InspectRequest):
         raise HTTPException(status_code=503, detail="Instagram photo and carousel downloads are not configured yet.")
     temp_dir = None
     try:
-        temp_dir = __import__("tempfile").mkdtemp(prefix="fetchly-instagram-media-")
+        temp_dir = tempfile.mkdtemp(prefix="fetchly-instagram-media-")
         archive_path, item_count = await run_in_threadpool(
             download_instagram_post_media,
             payload.url,
