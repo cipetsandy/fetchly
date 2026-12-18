@@ -170,23 +170,12 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
 
         temp_dir = tempfile.mkdtemp(prefix="fetchly-instagram-")
         errors = []
-        stage = "parthdl_audio_download"
-        try:
-            video_path = _download_with_parthdl(shortcode, temp_dir)
-            return video_path, temp_dir
-        except Exception as exc:
-            errors.append(exc)
-
-        stage = "ytdlp_audio_fallback"
-        try:
-            video_path = _download_with_ytdlp(shortcode, temp_dir)
-            return video_path, temp_dir
-        except Exception as exc:
-            errors.append(exc)
-
+        # Cobalt is the primary Reel provider: it is already configured separately
+        # and avoids sending multiple sequential anonymous requests from this API
+        # process before trying the same Reel through the other extractors.
         cobalt_api_url = os.getenv("COBALT_API_URL", "").strip()
         if cobalt_api_url:
-            stage = "cobalt_audio_fallback"
+            stage = "cobalt_primary"
             try:
                 from app.cobalt_client import download_with_cobalt
                 video_path = download_with_cobalt(
@@ -198,6 +187,20 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
                 return video_path, temp_dir
             except Exception as exc:
                 errors.append(exc)
+
+        stage = "parthdl_fallback"
+        try:
+            video_path = _download_with_parthdl(shortcode, temp_dir)
+            return video_path, temp_dir
+        except Exception as exc:
+            errors.append(exc)
+
+        stage = "ytdlp_fallback"
+        try:
+            video_path = _download_with_ytdlp(shortcode, temp_dir)
+            return video_path, temp_dir
+        except Exception as exc:
+            errors.append(exc)
 
         logger.error(
             "Instagram Reel download failed: stage=%s exception_types=%s",
