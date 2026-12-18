@@ -70,9 +70,9 @@ def _validate_post_url(raw_url: str) -> str:
 
 def _extension(media_type: str, content_type: str, data: bytes) -> str:
     # Trust file signatures rather than Content-Type headers from remote hosts.
-    if data.startswith(b"\\xff\\xd8\\xff"):
+    if data.startswith(bytes.fromhex("ffd8ff")):
         return ".jpg"
-    if data.startswith(b"\\x89PNG\\r\\n\\x1a\\n"):
+    if data.startswith(bytes.fromhex("89504e470d0a1a0a")):
         return ".png"
     if data.startswith(b"RIFF") and data[8:12] == b"WEBP":
         return ".webp"
