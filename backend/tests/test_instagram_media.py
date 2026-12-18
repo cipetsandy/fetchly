@@ -84,9 +84,11 @@ class InstagramMediaValidationTests(unittest.TestCase):
                 return FakeResponse(bytes.fromhex("ffd8ff") + b"photo", request.full_url, "image/jpeg")
             return FakeResponse(b"0000ftypvideo", request.full_url, "video/mp4")
 
-        with tempfile.TemporaryDirectory() as temp_dir, \\
-             patch("app.instagram_media.urlopen", side_effect=api_open), \\
-             patch("app.instagram_media.build_opener") as build_opener:
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch("app.instagram_media.urlopen", side_effect=api_open),
+            patch("app.instagram_media.build_opener") as build_opener,
+        ):
             opener = MagicMock()
             opener.open.side_effect = media_open
             build_opener.return_value = opener
