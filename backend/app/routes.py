@@ -12,6 +12,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from app.instagram_downloader import InstagramDownloadError, download_public_reel
+from app.instagram_rate_limit import (
+    InstagramRateLimitActive,
+    check_instagram_reel_cooldown,
+    is_anonymous_rate_limit_error,
+    start_instagram_reel_cooldown,
+)
 from app.instagram_media import InstagramMediaError, download_instagram_post_media
 import os
 import shutil
@@ -199,8 +205,16 @@ async def instagram_preview(payload: InspectRequest):
 async def instagram_download(payload: InspectRequest):
     """Download a public Reel without account login; only use content you may download."""
     try:
+        check_instagram_reel_cooldown()
+    except InstagramRateLimitActive as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
+
+    try:
         video_path, temp_dir = await run_in_threadpool(download_public_reel, payload.url)
     except InstagramDownloadError as exc:
+        if is_anonymous_rate_limit_error(exc):
+            start_instagram_reel_cooldown()
+            raise HTTPException(status_code=429, detail=str(exc)) from exc
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     return FileResponse(
