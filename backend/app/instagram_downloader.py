@@ -187,6 +187,22 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
                 return video_path, temp_dir
             except Exception as exc:
                 errors.append(exc)
+                # CobaltAPIError messages are authored by our own client and contain
+                # only fixed diagnostic text (never request headers, keys, or media URLs).
+                # Do not log arbitrary exception strings from third-party extractors.
+                if type(exc).__name__ == "CobaltAPIError":
+                    logger.warning(
+                        "Instagram Reel provider failed: stage=%s error_type=%s reason=%s",
+                        stage,
+                        type(exc).__name__,
+                        str(exc),
+                    )
+                else:
+                    logger.warning(
+                        "Instagram Reel provider failed: stage=%s error_type=%s",
+                        stage,
+                        type(exc).__name__,
+                    )
 
         stage = "parthdl_fallback"
         try:
