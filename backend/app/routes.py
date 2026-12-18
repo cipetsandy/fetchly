@@ -12,6 +12,8 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from app.instagram_downloader import InstagramDownloadError, download_public_reel
+from app.instagram_media import InstagramMediaError, download_instagram_post_media
+import os
 
 import shutil
 
@@ -104,12 +106,14 @@ async def inspect_link(payload: InspectRequest):
 
     content_type = instagram_content_type(parsed.path) if platform == "Instagram" else "unknown"
     reel_download_supported = platform == "Instagram" and content_type == "reel"
+    post_media_download_supported = platform == "Instagram" and content_type in {"post", "reel"}
     return {
         "valid": True,
         "supported_platform": True,
         "platform": platform,
         "content_type": content_type,
         "download_available": reel_download_supported,
+        "media_download_available": post_media_download_supported,
         "status": "download_enabled" if reel_download_supported else "integration_not_enabled",
         "message": (
             "This public Instagram Reel can be submitted for download. Availability may still depend on Instagram access and rate limits."
@@ -203,6 +207,40 @@ async def instagram_download(payload: InspectRequest):
         path=video_path,
         media_type="video/mp4",
         filename="fetchly-instagram-reel.mp4",
+        background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
+    )
+
+
+@router.post("/instagram/media-download", summary="Download public Instagram post or carousel media as ZIP")
+async def instagram_media_download(payload: InspectRequest):
+    """Package public post/carousel items returned by the configured Cobalt instance."""
+    api_url = os.getenv("COBALT_API_URL", "").strip()
+    if not api_url:
+        raise HTTPException(status_code=503, detail="Instagram photo and carousel downloads are not configured yet.")
+    temp_dir = None
+    try:
+        temp_dir = __import__("tempfile").mkdtemp(prefix="fetchly-instagram-media-")
+        archive_path, item_count = await run_in_threadpool(
+            download_instagram_post_media,
+            payload.url,
+            temp_dir,
+            api_url,
+            os.getenv("COBALT_API_KEY"),
+        )
+    except InstagramMediaError as exc:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except Exception as exc:
+        if temp_dir:
+            shutil.rmtree(temp_dir, ignore_errors=True)
+        raise HTTPException(status_code=502, detail="The media download could not be completed. Please try again.") from exc
+
+    return FileResponse(
+        path=archive_path,
+        media_type="application/zip",
+        filename="fetchly-instagram-media.zip",
+        headers={"X-Fetchly-Media-Count": str(item_count)},
         background=BackgroundTask(shutil.rmtree, temp_dir, ignore_errors=True),
     )
 
