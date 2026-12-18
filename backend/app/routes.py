@@ -116,8 +116,8 @@ async def inspect_link(payload: InspectRequest):
         "media_download_available": post_media_download_supported,
         "status": "download_enabled" if reel_download_supported else "integration_not_enabled",
         "message": (
-            "This public Instagram Reel can be submitted for download. Availability may still depend on Instagram access and rate limits."
-            if reel_download_supported
+            "This public Instagram Reel or post can be submitted for download. Availability may still depend on Instagram access and rate limits."
+            if post_media_download_supported
             else "The link and content type were identified. Downloads are not enabled for this content type yet."
         ),
     }
