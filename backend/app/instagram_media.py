@@ -9,8 +9,8 @@ import re
 import zipfile
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.parse import urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_ITEMS = 20
 MAX_TOTAL_BYTES = 100 * 1024 * 1024
@@ -20,6 +20,19 @@ SHORTCODE_RE = re.compile(r"^[A-Za-z0-9_-]{5,20}$")
 
 class InstagramMediaError(Exception):
     """Safe error for public Instagram post media downloads."""
+
+class _MediaRedirectHandler(HTTPRedirectHandler):
+    """Validate every redirect before following it."""
+    def __init__(self, cobalt_host: str):
+        super().__init__()
+        self.cobalt_host = cobalt_host
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urljoin(req.full_url, newurl)
+        if code not in {301, 302, 303, 307, 308} or not _allowed_url(target, self.cobalt_host):
+            raise InstagramMediaError("The media provider redirected to a disallowed host.")
+        return super().redirect_request(req, fp, code, msg, headers, target)
+
 
 
 def _allowed_url(value: str, cobalt_host: str) -> bool:
@@ -77,8 +90,9 @@ def _download_item(media_url: str, cobalt_host: str, temp_dir: Path, index: int,
     request = Request(media_url, headers={"User-Agent": "Fetchly/0.3"}, method="GET")
     total = 0
     chunks = []
+    opener = build_opener(_MediaRedirectHandler(cobalt_host))
     try:
-        with urlopen(request, timeout=30) as response:
+        with opener.open(request, timeout=30) as response:
             final_url = response.geturl()
             if not _allowed_url(final_url, cobalt_host):
                 raise InstagramMediaError("The media provider redirected to a disallowed host.")
