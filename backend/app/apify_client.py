@@ -43,10 +43,10 @@ def _safe_actor_error_details(raw: bytes, api_token: str, shortcode: str) -> tup
         text = str(value or fallback)
         text = text.replace(api_token, "[redacted-token]") if api_token else text
         text = text.replace(shortcode, "[redacted-shortcode]") if shortcode else text
-        text = re.sub(r"(?i)bearer\\s+\\S+", "Bearer [redacted]", text)
-        text = re.sub(r"https?://\\S+", "[redacted-url]", text)
-        text = re.sub(r"[\\r\\n\\t]+", " ", text)
-        text = re.sub(r"[^a-zA-Z0-9 _.,:;()\\[\\]{}'\\"/-]", "?", text)
+        text = re.sub(r"(?i)bearer\s+\S+", "Bearer [redacted]", text)
+        text = re.sub(r"https?://\S+", "[redacted-url]", text)
+        text = re.sub(r"[\r\n\t]+", " ", text)
+        text = re.sub(r"[^a-zA-Z0-9 _.,:;(){}\[\]/-]", "?", text)
         return text[:240]
 
     return clean(error_type, "unknown"), clean(message, "No provider message supplied.")
