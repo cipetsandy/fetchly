@@ -14,7 +14,7 @@ import re
 from dataclasses import dataclass
 from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
+from urllib.parse import urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 MAX_PAGE_BYTES = 3 * 1024 * 1024
@@ -219,11 +219,12 @@ def parse_public_page(html: str, requested_url: str) -> list[PublicMedia]:
 
 class _InstagramRedirects(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        target = urlsplit(newurl)
+        resolved_url = urljoin(req.full_url, newurl)
+        target = urlsplit(resolved_url)
         host = (target.hostname or "").lower().rstrip(".")
         if target.scheme != "https" or host not in INSTAGRAM_HOSTS:
             raise PublicInstagramProbeError("Instagram redirected the public-page request to an unsupported host.")
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        return super().redirect_request(req, fp, code, msg, headers, resolved_url)
 
 
 def probe_public_instagram(raw_url: str, timeout: int = 15) -> list[PublicMedia]:
