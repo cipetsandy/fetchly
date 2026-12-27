@@ -10,6 +10,8 @@ const categories = [
   { name: "Photos & Carousels", detail: "Download public post images and carousel items", icon: ImageIcon, id: "photo" },
 ];
 
+type MediaItem = { index: number; kind: "photo" | "video"; filename: string; extension: string; size_bytes: number; media_type: string };
+
 type InspectResult = {
   valid: boolean;
   supported_platform: boolean;
@@ -31,6 +33,9 @@ export default function Home() {
   const [downloadError, setDownloadError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
   const [previewError, setPreviewError] = useState("");
+  const [mediaToken, setMediaToken] = useState("");
+  const [mediaItems, setMediaItems] = useState<MediaItem[]>([]);
+  const [downloadingMediaIndex, setDownloadingMediaIndex] = useState<number | null>(null);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -39,6 +44,8 @@ export default function Home() {
     setPreviewUrl("");
     setPreviewError("");
     setDownloadError("");
+    setMediaToken("");
+    setMediaItems([]);
     const submittedUrl = url.trim();
 
     if (!submittedUrl) {
@@ -138,27 +145,53 @@ export default function Home() {
     }
   }
 
-  async function handleMediaDownload() {
+  async function handleMediaPrepare() {
     const submittedUrl = url.trim();
     if (!API_BASE_URL || !submittedUrl) return;
     setIsDownloading(true);
     setDownloadError("");
+    setMediaItems([]);
+    setMediaToken("");
     try {
-      const response = await fetch(API_BASE_URL + "/api/v1/instagram/media-download", {
+      const response = await fetch(API_BASE_URL + "/api/v1/instagram/media-items", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url: submittedUrl }),
       });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.detail === "string" ? data.detail : "Photo or carousel items could not be prepared.");
+      }
+      if (!Array.isArray(data.items) || !data.items.length || typeof data.token !== "string") {
+        throw new Error("Fetchly did not receive any downloadable media items.");
+      }
+      setMediaToken(data.token);
+      setMediaItems(data.items as MediaItem[]);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "Media preparation failed. Please try again.");
+    } finally {
+      setIsDownloading(false);
+    }
+  }
+
+  async function handleSingleMediaDownload(item: MediaItem) {
+    if (!API_BASE_URL || !mediaToken) return;
+    setDownloadingMediaIndex(item.index);
+    setDownloadError("");
+    try {
+      const response = await fetch(
+        API_BASE_URL + "/api/v1/instagram/media-items/" + mediaToken + "/" + item.index
+      );
       if (!response.ok) {
         const data = await response.json().catch(() => ({}));
-        throw new Error(typeof data.detail === "string" ? data.detail : "Photo or carousel download failed.");
+        throw new Error(typeof data.detail === "string" ? data.detail : "This media item could not be downloaded.");
       }
       const fileBlob = await response.blob();
-      if (!fileBlob.size) throw new Error("Instagram returned an empty media archive.");
+      if (!fileBlob.size) throw new Error("Instagram returned an empty media file.");
       const objectUrl = URL.createObjectURL(fileBlob);
       const anchor = document.createElement("a");
       anchor.href = objectUrl;
-      anchor.download = "fetchly-instagram-media.zip";
+      anchor.download = item.filename;
       document.body.appendChild(anchor);
       anchor.click();
       anchor.remove();
@@ -166,7 +199,7 @@ export default function Home() {
     } catch (error) {
       setDownloadError(error instanceof Error ? error.message : "Media download failed. Please try again.");
     } finally {
-      setIsDownloading(false);
+      setDownloadingMediaIndex(null);
     }
   }
 
@@ -185,7 +218,7 @@ export default function Home() {
           <span className="picker-label">CHOOSE MEDIA TYPE</span>
           <div className="hero-category-grid">
             {categories.map((item) => { const Icon = item.icon; return (
-              <button type="button" key={item.id} className={`hero-category-option${selectedCategory === item.id ? " active" : ""}`} aria-pressed={selectedCategory === item.id} onClick={() => setSelectedCategory(item.id)}>
+              <button type="button" key={item.id} className={`hero-category-option${selectedCategory === item.id ? " active" : ""}`} aria-pressed={selectedCategory === item.id} onClick={() => { setSelectedCategory(item.id); setMediaToken(""); setMediaItems([]); setDownloadError(""); }}>
                 <Icon size={17} /><span>{item.name}</span>
               </button>
             ); })}
@@ -193,7 +226,7 @@ export default function Home() {
         </div>
         <form className="url-box" onSubmit={handleSubmit}>
           <Link2 size={20} className="input-icon" />
-          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); }} placeholder="Paste valid link here..." aria-label="Instagram media URL" />
+          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); setMediaToken(""); setMediaItems([]); setDownloadError(""); }} placeholder="Paste valid link here..." aria-label="Instagram media URL" />
           <button type="submit" disabled={isChecking}>{isChecking ? "Checking..." : "Find Media"} <ArrowRight size={17} /></button>
         </form>
         {notice && <p className="notice" role="status">{notice}</p>}
@@ -204,7 +237,18 @@ export default function Home() {
             <p>{result.message}</p>
             {result.download_available === false && result.media_download_available === false && result.supported_platform && <p className="availability">This content type is not included in the current MVP. Public Reels and /p/ posts are supported where Instagram permits anonymous access.</p>}
             {result.download_available && selectedCategory === "reels" && <button type="button" className="download-action" onClick={handleDownload} disabled={isDownloading}>{isDownloading ? "Preparing download..." : "Download Reel"} <Download size={17} /></button>}
-            {result.media_download_available && selectedCategory === "photo" && <button type="button" className="download-action" onClick={handleMediaDownload} disabled={isDownloading}>{isDownloading ? "Preparing ZIP..." : "Download Photos / Carousel"} <Download size={17} /></button>}
+            {result.media_download_available && selectedCategory === "photo" && !mediaItems.length && <button type="button" className="download-action" onClick={handleMediaPrepare} disabled={isDownloading}>{isDownloading ? "Preparing media..." : "Show Photos / Carousel Items"} <Download size={17} /></button>}
+            {mediaItems.length > 0 && <div className="media-items-list" aria-live="polite">
+              <p><b>{mediaItems.length} media item{mediaItems.length === 1 ? "" : "s"} ready</b> — download each item separately.</p>
+              {mediaItems.map((item) => (
+                <div className="media-item-row" key={item.index}>
+                  <span><b>{item.kind === "video" ? "Video" : "Photo"} {item.index}</b><small>{item.extension} · {(item.size_bytes / (1024 * 1024)).toFixed(2)} MB</small></span>
+                  <button type="button" className="download-action" onClick={() => handleSingleMediaDownload(item)} disabled={downloadingMediaIndex !== null}>
+                    {downloadingMediaIndex === item.index ? "Downloading..." : "Download"} <Download size={16} />
+                  </button>
+                </div>
+              ))}
+            </div>}
             {downloadError && <p className="availability" role="alert">{downloadError}</p>}
             {previewError && <p className="availability">{previewError}</p>}
             {previewUrl && <div className="instagram-preview"><p><b>Official Instagram preview</b></p><iframe title="Instagram post preview" src={previewUrl} loading="lazy" allow="clipboard-write; encrypted-media; picture-in-picture; web-share" referrerPolicy="strict-origin-when-cross-origin" style={{ width: "100%", maxWidth: 540, height: 720, border: 0, borderRadius: 12, background: "#fff" }} /></div>}

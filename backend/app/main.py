@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.routes import router as api_router
+from app.instagram_media_routes import router as instagram_media_router
 
 app = FastAPI(
     title="Fetchly API",
@@ -23,6 +24,7 @@ app.add_middleware(
 )
 
 app.include_router(api_router, prefix="/api/v1")
+app.include_router(instagram_media_router, prefix="/api/v1")
 
 
 @app.get("/health", tags=["system"])

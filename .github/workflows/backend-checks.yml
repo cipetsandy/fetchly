@@ -46,6 +46,8 @@ jobs:
           routes = {(route.path, method) for route in app.routes for method in getattr(route, "methods", set())}
           assert ("/api/v1/instagram/download", "POST") in routes, "Instagram download route missing"
           assert ("/api/v1/instagram/preview", "POST") in routes, "Instagram preview route missing"
+          assert ("/api/v1/instagram/media-items", "POST") in routes, "Individual media preparation route missing"
+          assert ("/api/v1/instagram/media-items/{token}/{item_index}", "GET") in routes, "Individual media download route missing"
           assert ("/api/v1/inspect", "POST") in routes, "Inspect route missing"
           print("Backend imports and required routes: OK")
           PY
