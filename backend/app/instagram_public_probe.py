@@ -109,8 +109,9 @@ def _first_url(value: object) -> str | None:
             if found:
                 return found
     elif isinstance(value, dict):
-        for key in ("url", "src"):
-            found = _safe_media_url(value.get(key))
+        # Instagram nests image candidates under image_versions2.candidates.
+        for key in ("url", "src", "candidates", "additional_candidates"):
+            found = _first_url(value.get(key))
             if found:
                 return found
     return _safe_media_url(value)
