@@ -56,13 +56,15 @@ async def prepare_instagram_media_items(payload: MediaItemsRequest):
 
     temp_dir = tempfile.mkdtemp(prefix="fetchly-instagram-items-")
     try:
-        _, item_count = await run_in_threadpool(
+        archive_path, item_count = await run_in_threadpool(
             download_instagram_post_media,
             payload.url,
             temp_dir,
             api_url,
             os.getenv("COBALT_API_KEY"),
         )
+        if archive_path:
+            Path(archive_path).unlink(missing_ok=True)
         paths = sorted(Path(temp_dir).glob("fetchly-item-*"))
         if not paths or len(paths) != item_count:
             raise InstagramMediaError("Fetchly could not prepare every media item in this post.")
