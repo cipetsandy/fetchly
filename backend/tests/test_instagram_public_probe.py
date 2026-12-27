@@ -51,6 +51,16 @@ class PublicInstagramProbeTests(unittest.TestCase):
             [("photo", photo_url), ("video", video_url)],
         )
 
+    def test_extracts_nested_image_versions_candidates(self):
+        image_url = "https://scontent.cdninstagram.com/photo-versions.jpg"
+        html = '<script type="application/json">' + json.dumps({
+            "media": {"is_video": False, "image_versions2": {
+                "candidates": [{"url": image_url}]
+            }}
+        }) + "</script>"
+        items = parse_public_page(html, "https://www.instagram.com/p/AbCd12345/")
+        self.assertEqual([(item.kind, item.url) for item in items], [("photo", image_url)])
+
     def test_uses_open_graph_fallback(self):
         image_url = "https://scontent.cdninstagram.com/cover.jpg"
         html = f'<meta property="og:image" content="{image_url}">'
