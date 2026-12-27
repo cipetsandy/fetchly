@@ -194,7 +194,29 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
 
         temp_dir = tempfile.mkdtemp(prefix="fetchly-instagram-")
         errors = []
-        # Cobalt is the primary Reel provider: it is already configured separately
+        # Apify is tried first when configured. It extracts a public Reel URL
+        # and returns a CDN MP4; Fetchly still validates the MP4 and audio track.
+        apify_token = os.getenv("APIFY_API_TOKEN", "").strip()
+        if apify_token:
+            stage = "apify_primary"
+            try:
+                from app.apify_client import download_with_apify
+                video_path = download_with_apify(
+                    shortcode,
+                    temp_dir,
+                    apify_token,
+                    os.getenv("APIFY_ACTOR_ID", "apify~instagram-reel-scraper").strip(),
+                )
+                return video_path, temp_dir
+            except Exception as exc:
+                errors.append(exc)
+                logger.warning(
+                    "Instagram Reel provider failed: stage=%s error_type=%s",
+                    stage,
+                    type(exc).__name__,
+                )
+
+        # Cobalt remains the next provider, followed by the existing extractors.
         # and avoids sending multiple sequential anonymous requests from this API
         # process before trying the same Reel through the other extractors.
         cobalt_api_url = os.getenv("COBALT_API_URL", "").strip()
