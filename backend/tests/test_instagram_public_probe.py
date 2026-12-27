@@ -73,6 +73,25 @@ class PublicInstagramProbeTests(unittest.TestCase):
         with self.assertRaises(PublicInstagramProbeError):
             parse_public_page(html, "https://www.instagram.com/p/AbCd12345/")
 
+    def test_reel_cover_image_is_not_reported_as_video(self):
+        html = '<meta property="og:image" content="https://scontent.cdninstagram.com/reel-cover.jpg">'
+        with self.assertRaisesRegex(
+            PublicInstagramProbeError,
+            "no playable Reel video URL",
+        ):
+            parse_public_page(html, "https://www.instagram.com/reel/AbCd12345/")
+
+    def test_reel_embedded_photo_only_is_not_reported_as_video(self):
+        image_url = "https://scontent.cdninstagram.com/reel-cover.jpg"
+        html = '<script type="application/json">' + json.dumps({
+            "media": {"is_video": False, "display_url": image_url}
+        }) + "</script>"
+        with self.assertRaisesRegex(
+            PublicInstagramProbeError,
+            "no playable Reel video URL",
+        ):
+            parse_public_page(html, "https://www.instagram.com/reel/AbCd12345/")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
