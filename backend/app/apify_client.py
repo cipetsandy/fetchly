@@ -51,7 +51,7 @@ def _actor_items(shortcode: str, api_token: str, actor_id: str) -> list:
     request = Request(
         endpoint,
         data=json.dumps({
-            "directUrls": [reel_url],
+            "username": [reel_url],
             "resultsLimit": 1,
         }).encode("utf-8"),
         headers={
