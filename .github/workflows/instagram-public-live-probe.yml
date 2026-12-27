@@ -16,10 +16,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Check out prototype branch
-        uses: actions/checkout@v4
-        with:
-          ref: experiment/omniget-anonymous-prototype
+      - name: Download isolated probe module through GitHub raw
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/cipetsandy/fetchly/experiment/omniget-anonymous-prototype/backend/app/instagram_public_probe.py" \
+            --output /tmp/instagram_public_probe.py
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -27,12 +28,12 @@ jobs:
           python-version: "3.12"
 
       - name: Run anonymous live checks (no cookies, no login)
-        working-directory: backend
         run: |
           python - <<'PY'
           import sys
           import time
-          from app.instagram_public_probe import probe_public_instagram, PublicInstagramProbeError
+          sys.path.insert(0, "/tmp")
+          from instagram_public_probe import probe_public_instagram, PublicInstagramProbeError
 
           shortcodes = [
               "Cl08tg7JLi-",
