@@ -101,6 +101,32 @@ class InstagramDownloaderTests(unittest.TestCase):
             self.assertIn("limiting anonymous downloads", str(caught.exception))
             self.assertIn("does not require", str(caught.exception))
 
+    def test_age_restricted_apify_result_still_tries_other_providers(self):
+        from app.apify_client import ApifyAgeRestrictedError
+        message = (
+            "This Reel is age-restricted (18+) and cannot be downloaded anonymously. "
+            "Please try another public Reel."
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            video_path = Path(temp_dir) / "reel.mp4"
+            video_path.write_bytes(make_mp4(with_audio=True))
+            with (
+                patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir),
+                patch.dict("os.environ", {"APIFY_API_TOKEN": "test-token", "COBALT_API_URL": "https://cobalt.example"}),
+                patch("app.apify_client.download_with_apify", side_effect=ApifyAgeRestrictedError(message)),
+                patch.object(downloader, "_download_with_cobalt_retry", return_value=video_path) as cobalt,
+                patch.object(downloader, "_download_with_parthdl") as parthdl,
+                patch.object(downloader, "_download_with_ytdlp") as ytdlp,
+            ):
+                result, returned_dir = downloader.download_public_reel(
+                    "https://www.instagram.com/reel/AbCd12345/"
+                )
+        self.assertEqual(result, video_path)
+        self.assertEqual(returned_dir, temp_dir)
+        cobalt.assert_called_once()
+        parthdl.assert_not_called()
+        ytdlp.assert_not_called()
+
     def test_does_not_return_silent_instaloader_direct_video_fallback(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), patch.object(

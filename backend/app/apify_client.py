@@ -21,6 +21,10 @@ class ApifyAPIError(Exception):
     """Safe Apify provider error."""
 
 
+class ApifyAgeRestrictedError(ApifyAPIError):
+    """The requested Reel is explicitly marked as age-restricted."""
+
+
 def _safe_actor_error_details(raw: bytes, api_token: str, shortcode: str) -> tuple[str, str]:
     """Extract only short, sanitized error fields from an Apify error response."""
     try:
@@ -144,6 +148,16 @@ def download_with_apify(shortcode: str, temp_dir: str, api_token: str, actor_id:
     item = next((entry for entry in items if isinstance(entry, dict)), None)
     if not item:
         raise ApifyAPIError("Apify returned an invalid Reel result.")
+
+    try:
+        restricted_age = int(item.get("restricted_age") or 0)
+    except (TypeError, ValueError):
+        restricted_age = 0
+    if item.get("error") == "restricted_page" and restricted_age >= 18:
+        raise ApifyAgeRestrictedError(
+            "This Reel is age-restricted (18+) and cannot be downloaded anonymously. "
+            "Please try another public Reel."
+        )
 
     media_url = item.get("videoUrl") or item.get("video_url")
     if not isinstance(media_url, str) or not _allowed_cdn_url(media_url):
