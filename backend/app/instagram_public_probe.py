@@ -176,7 +176,8 @@ def _walk_media(value: object, output: list[PublicMedia]) -> None:
 
 def parse_public_page(html: str, requested_url: str) -> list[PublicMedia]:
     """Extract ordered media candidates from public HTML without authentication."""
-    canonical_public_url(requested_url)
+    canonical = canonical_public_url(requested_url)
+    is_reel = "/reel/" in canonical
     parser = _MetaParser()
     parser.feed(html)
 
@@ -197,13 +198,17 @@ def parse_public_page(html: str, requested_url: str) -> list[PublicMedia]:
                 media.append(item)
                 seen.add(key)
 
+    if is_reel:
+        # A Reel cover image is not a playable Reel. Never report it as a success.
+        media = [item for item in media if item.kind == "video"]
+
     if not media:
         video = _safe_media_url(
             parser.meta.get("og:video:secure_url") or parser.meta.get("og:video")
         )
         if video:
             media.append(PublicMedia("video", video))
-        else:
+        elif not is_reel:
             image = _safe_media_url(
                 parser.meta.get("og:image") or parser.meta.get("twitter:image")
             )
@@ -211,6 +216,10 @@ def parse_public_page(html: str, requested_url: str) -> list[PublicMedia]:
                 media.append(PublicMedia("photo", image))
 
     if not media:
+        if is_reel:
+            raise PublicInstagramProbeError(
+                "Instagram exposed no playable Reel video URL; a cover image alone is not a successful extraction."
+            )
         raise PublicInstagramProbeError(
             "Instagram did not expose public media in this page response. It may require login or be temporarily unavailable."
         )
