@@ -218,7 +218,7 @@ export default function Home() {
           <span className="picker-label">CHOOSE MEDIA TYPE</span>
           <div className="hero-category-grid">
             {categories.map((item) => { const Icon = item.icon; return (
-              <button type="button" key={item.id} className={`hero-category-option${selectedCategory === item.id ? " active" : ""}`} aria-pressed={selectedCategory === item.id} onClick={() => setSelectedCategory(item.id)}>
+              <button type="button" key={item.id} className={`hero-category-option${selectedCategory === item.id ? " active" : ""}`} aria-pressed={selectedCategory === item.id} onClick={() => { setSelectedCategory(item.id); setMediaToken(""); setMediaItems([]); setDownloadError(""); }}>
                 <Icon size={17} /><span>{item.name}</span>
               </button>
             ); })}
@@ -226,7 +226,7 @@ export default function Home() {
         </div>
         <form className="url-box" onSubmit={handleSubmit}>
           <Link2 size={20} className="input-icon" />
-          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); }} placeholder="Paste valid link here..." aria-label="Instagram media URL" />
+          <input value={url} onChange={(e) => { setUrl(e.target.value); setNotice(""); setResult(null); setMediaToken(""); setMediaItems([]); setDownloadError(""); }} placeholder="Paste valid link here..." aria-label="Instagram media URL" />
           <button type="submit" disabled={isChecking}>{isChecking ? "Checking..." : "Find Media"} <ArrowRight size={17} /></button>
         </form>
         {notice && <p className="notice" role="status">{notice}</p>}
