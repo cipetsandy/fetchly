@@ -107,13 +107,15 @@ class InstagramDownloaderTests(unittest.TestCase):
             "This Reel is age-restricted (18+) and cannot be downloaded anonymously. "
             "Please try another public Reel."
         )
-        with tempfile.TemporaryDirectory() as temp_dir, \\
-             patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir), \\
-             patch.dict("os.environ", {"APIFY_API_TOKEN": "test-token", "COBALT_API_URL": "https://cobalt.example"}), \\
-             patch("app.apify_client.download_with_apify", side_effect=ApifyAgeRestrictedError(message)), \\
-             patch.object(downloader, "_download_with_cobalt_retry") as cobalt, \\
-             patch.object(downloader, "_download_with_parthdl") as parthdl, \\
-             patch.object(downloader, "_download_with_ytdlp") as ytdlp:
+        with (
+            tempfile.TemporaryDirectory() as temp_dir,
+            patch.object(downloader.tempfile, "mkdtemp", return_value=temp_dir),
+            patch.dict("os.environ", {"APIFY_API_TOKEN": "test-token", "COBALT_API_URL": "https://cobalt.example"}),
+            patch("app.apify_client.download_with_apify", side_effect=ApifyAgeRestrictedError(message)),
+            patch.object(downloader, "_download_with_cobalt_retry") as cobalt,
+            patch.object(downloader, "_download_with_parthdl") as parthdl,
+            patch.object(downloader, "_download_with_ytdlp") as ytdlp,
+        ):
             with self.assertRaises(downloader.InstagramDownloadError) as caught:
                 downloader.download_public_reel("https://www.instagram.com/reel/AbCd12345/")
         self.assertEqual(str(caught.exception), message)
