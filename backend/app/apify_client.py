@@ -4,10 +4,14 @@ Uses the actor only for public Reel URLs. The API token is read from the
 server environment and is never logged or returned to clients.
 """
 import json
+import logging
+import re
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+logger = logging.getLogger(__name__)
 
 MAX_MEDIA_BYTES = 100 * 1024 * 1024
 CHUNK_SIZE = 64 * 1024
@@ -15,6 +19,37 @@ CHUNK_SIZE = 64 * 1024
 
 class ApifyAPIError(Exception):
     """Safe Apify provider error."""
+
+
+def _safe_actor_error_details(raw: bytes, api_token: str, shortcode: str) -> tuple[str, str]:
+    """Extract only short, sanitized error fields from an Apify error response."""
+    try:
+        payload = json.loads(raw[:8192].decode("utf-8", errors="replace"))
+    except (ValueError, UnicodeDecodeError):
+        return "non_json_response", "Apify returned a non-JSON error response."
+
+    if not isinstance(payload, dict):
+        return "unknown", "Apify returned an error response."
+
+    error = payload.get("error")
+    if isinstance(error, dict):
+        error_type = error.get("type") or error.get("name") or "unknown"
+        message = error.get("message") or payload.get("message") or ""
+    else:
+        error_type = payload.get("type") or payload.get("name") or "unknown"
+        message = payload.get("message") or ""
+
+    def clean(value: object, fallback: str) -> str:
+        text = str(value or fallback)
+        text = text.replace(api_token, "[redacted-token]") if api_token else text
+        text = text.replace(shortcode, "[redacted-shortcode]") if shortcode else text
+        text = re.sub(r"(?i)bearer\s+\S+", "Bearer [redacted]", text)
+        text = re.sub(r"https?://\S+", "[redacted-url]", text)
+        text = re.sub(r"[\r\n\t]+", " ", text)
+        text = re.sub(r"[^a-zA-Z0-9 _.,:;(){}\[\]/-]", "?", text)
+        return text[:240]
+
+    return clean(error_type, "unknown"), clean(message, "No provider message supplied.")
 
 
 def _allowed_cdn_url(value: str) -> bool:
@@ -70,13 +105,35 @@ def _actor_items(shortcode: str, api_token: str, actor_id: str) -> list:
             raise ApifyAPIError("Apify returned an unexpectedly large result.")
         items = json.loads(raw.decode("utf-8"))
     except HTTPError as exc:
+        try:
+            error_body = exc.read(8192)
+        except OSError:
+            error_body = b""
+        error_type, error_message = _safe_actor_error_details(
+            error_body, api_token, shortcode
+        )
+        logger.warning(
+            "Apify actor request failed: http_status=%s actor_error_type=%s actor_message=%s",
+            exc.code,
+            error_type,
+            error_message,
+        )
         if exc.code == 429:
             raise ApifyAPIError("Apify usage limit reached.") from exc
         raise ApifyAPIError(f"Apify actor request failed (HTTP {exc.code}).") from exc
     except (URLError, TimeoutError, ValueError, UnicodeDecodeError, OSError) as exc:
+        logger.warning(
+            "Apify actor request failed: failure_type=%s",
+            type(exc).__name__,
+        )
         raise ApifyAPIError("Apify actor is temporarily unavailable.") from exc
 
     if not isinstance(items, list) or not items:
+        logger.warning(
+            "Apify actor returned no dataset items: result_type=%s item_count=%s",
+            type(items).__name__,
+            len(items) if isinstance(items, list) else "not_a_list",
+        )
         raise ApifyAPIError("Apify did not return a public Reel result.")
     return items
 
@@ -116,6 +173,10 @@ def download_with_apify(shortcode: str, temp_dir: str, api_token: str, actor_id:
         raise
     except (HTTPError, URLError, TimeoutError, OSError) as exc:
         output_path.unlink(missing_ok=True)
+        logger.warning(
+            "Apify media download failed: failure_type=%s",
+            type(exc).__name__,
+        )
         raise ApifyAPIError("Apify media download failed.") from exc
 
     from app.instagram_downloader import _validate_mp4
@@ -123,4 +184,8 @@ def download_with_apify(shortcode: str, temp_dir: str, api_token: str, actor_id:
         return _validate_mp4(output_path, temp_dir)
     except Exception as exc:
         output_path.unlink(missing_ok=True)
+        logger.warning(
+            "Apify MP4 validation failed: failure_type=%s",
+            type(exc).__name__,
+        )
         raise ApifyAPIError("Apify did not return a valid MP4 containing an audio track.") from exc
