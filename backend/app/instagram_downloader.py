@@ -3,6 +3,7 @@ import os
 import re
 import struct
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -146,6 +147,29 @@ def _is_anonymous_access_limited(*errors: Exception) -> bool:
     return any(indicator in combined for indicator in indicators)
 
 
+def _download_with_cobalt_retry(shortcode: str, temp_dir: str, api_url: str, api_key: str | None) -> Path:
+    """Retry only transient Cobalt wake-up/network failures, never rate limits or bad links."""
+    from app.cobalt_client import CobaltAPIError, download_with_cobalt
+
+    retryable_markers = (
+        "temporarily unavailable",
+        "media download failed",
+        "HTTP 502",
+        "HTTP 503",
+        "HTTP 504",
+    )
+    for attempt in range(3):
+        try:
+            return download_with_cobalt(shortcode, temp_dir, api_url, api_key)
+        except CobaltAPIError as exc:
+            is_retryable = any(marker in str(exc) for marker in retryable_markers)
+            if not is_retryable or attempt == 2:
+                raise
+            # A sleeping Render instance may need a moment to finish starting.
+            time.sleep(2 * (attempt + 1))
+    raise InstagramDownloadError("Cobalt could not complete this Reel download.")
+
+
 def download_public_reel(raw_url: str) -> tuple[Path, str]:
     """Download one public Reel without login; use configured Cobalt as final fallback."""
     stage = "url_validation"
@@ -177,8 +201,7 @@ def download_public_reel(raw_url: str) -> tuple[Path, str]:
         if cobalt_api_url:
             stage = "cobalt_primary"
             try:
-                from app.cobalt_client import download_with_cobalt
-                video_path = download_with_cobalt(
+                video_path = _download_with_cobalt_retry(
                     shortcode,
                     temp_dir,
                     cobalt_api_url,
