@@ -1,0 +1,62 @@
+name: Live anonymous Instagram public-page probe
+
+on:
+  push:
+    branches:
+      - experiment/omniget-anonymous-prototype
+    paths:
+      - ".github/workflows/instagram-public-live-probe.yml"
+      - "backend/app/instagram_public_probe.py"
+
+permissions:
+  contents: read
+
+jobs:
+  live-public-page-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download isolated probe module through GitHub raw
+        run: |
+          curl --fail --silent --show-error --location \
+            "https://raw.githubusercontent.com/cipetsandy/fetchly/experiment/omniget-anonymous-prototype/backend/app/instagram_public_probe.py" \
+            --output /tmp/instagram_public_probe.py
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run anonymous live checks (no cookies, no login)
+        run: |
+          python - <<'PY'
+          import sys
+          import time
+          sys.path.insert(0, "/tmp")
+          from instagram_public_probe import probe_public_instagram, PublicInstagramProbeError
+
+          shortcodes = [
+              "Cl08tg7JLi-",
+              "Dgp2O5SAzWT",
+              "Dfomv1hyTSt",
+              "DhGDJ-gAK6m",
+          ]
+          successes = 0
+          for index, shortcode in enumerate(shortcodes):
+              url = f"https://www.instagram.com/reel/{shortcode}/"
+              started = time.monotonic()
+              try:
+                  items = probe_public_instagram(url, timeout=18)
+                  elapsed = round(time.monotonic() - started, 2)
+                  kinds = ",".join(item.kind for item in items)
+                  print(f"RESULT shortcode={shortcode} outcome=EXTRACTED items={len(items)} kinds={kinds} seconds={elapsed}")
+                  successes += 1
+              except PublicInstagramProbeError as exc:
+                  elapsed = round(time.monotonic() - started, 2)
+                  print(f"RESULT shortcode={shortcode} outcome=NOT_EXTRACTED reason={str(exc)} seconds={elapsed}")
+              if index < len(shortcodes) - 1:
+                  time.sleep(4)
+          print(f"SUMMARY extracted={successes} total={len(shortcodes)}")
+          if successes == 0:
+              sys.exit("No Reel yielded public media from an anonymous page request.")
+          PY
